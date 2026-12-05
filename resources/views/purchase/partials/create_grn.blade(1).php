@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+</head>
+<style>
+    .custom_newmodal_part2 {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5); /* Semi-transparent background */
+        z-index: 1055; /* Higher than Bootstrap modal */
+    }
+    .custom_newmodal-content_part2 {
+        max-width: 600px;
+        margin: 5% auto;
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        position: relative;
+    }
+    .custom_newmodal_close {
+        color: #aaa;
+        float: right;
+        font-size: 28px;
+        font-weight: bold;
+            cursor: pointer;
+    }
+    .purchase-otherdetails_part2{
+        margin-top: 30px;
+       width: 500px;
+    }
+
+    /* Validation Styles */
+    .is-invalid {
+        border-color: #dc3545 !important;
+        box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25) !important;
+    }
+
+    .invalid-feedback {
+        display: block;
+        width: 100%;
+        margin-top: 0.25rem;
+        font-size: 80%;
+        color: #dc3545;
+    }
+
+    /* Responsive button styles */
+    @media (max-width: 768px) {
+        .purchase-otherdetails_part2 {
+            width: 100%;
+        }
+        
+        div[style*="display:flex"] {
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        div[style*="display:flex"] button {
+            width: 100%;
+            max-width: 280px;
+            margin: 0 auto;
+        }
+    }
+  </style>
+<body>
+    <form id="partialgrnForm" action="{{action([\App\Http\Controllers\GRNController::class, 'store'])}}" method="post">
+        @csrf
+        <input type="hidden" name="purchase_id" value="{{$purchase->id}}"> <!-- Hidden input for purchase_id -->
+        <input type="hidden" name="ref_no" value="{{$purchase->ref_no}}" id="purchase_id"> <!-- Hidden input for purchase_id -->
+        <input type="hidden" name="is_draft" id="partial_is_draft" value="0">
+        <input type="hidden" name="draft_status" id="partial_draft_status" value="">
+        <div id="purchase-details-container" class="m-3">
+
+        </div>
+        <div class="row purchase-otherdetails_part2">
+
+            <div class="col-md-6">
+                
+                
+                     <div class="form-group">
+                    <label>Invoice Number</label>
+                    <input type="text" name="invoice_number" placeholder="Enter Invoice No" class="form-control">
+                </div>
+                
+                
+                
+                
+            <div class="form-group">
+                <label>Vehicle Number</label>
+                <input type="text" name="vehicle_number" placeholder="Enter Vehicle Number" class="form-control">
+            </div>
+            </div>
+            <div class="col-md-6">
+            <div class="form-group">
+                <label>Enter Bags</label>
+                <input type="text" name="bags" placeholder="Enter Bags" class="form-control">
+            </div>
+            </div>
+            <div class="col-md-6">
+                <div class="form-group">
+                                   <label>Received quantity</label>
+                                   <input type="text" id="received_quantity" name="received_quantity" placeholder="Enter Receive quantity" class="form-control">
+                               </div>
+                               </div>
+        </div>
+
+        <div class="container mt-3 purchase-otherdetails_part2">
+            <table class="table table-bordered">
+                <thead class="thead-light">
+                    <tr>
+                        <th colspan="2" class="text-center">Toll Parchi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Gross Weight:</strong></td>
+                        <td><input type="text" name="gross_weight" placeholder="Enter Gross Weight" class="form-control"></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Tare Weight:</strong></td>
+                        <td><input type="text" name="tare_weight" placeholder="Enter Tare Weight" class="form-control"></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Net Weight:</strong></td>
+                        <td><input type="text" name="net_weight" placeholder="Enter Net Weight" class="form-control"></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Net Weight (Without Bags Kgs):</strong></td>
+                        <td><input type="text" name="net_weight_without_kgs_bag" placeholder="Enter Net Weight Without Bags" class="form-control"></td>
+                    </tr>
+                      <tr>
+                        <td><strong>Bill Weight:</strong></td>
+                        <td><input type="text" name="bill_weight" placeholder="Enter Bill Weight" class="form-control"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <div style="text-align: center; display:flex; gap:12px; justify-content:center;">
+            <button type="button" id="partialSubmitBtn" class="btn btn-primary">Submit</button>
+            <button type="button" id="partialDraftBtn" class="btn btn-draft">Save as Draft</button>
+        </div>
+        
+         <style>
+    .btn-draft {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 6px;
+      background: linear-gradient(45deg, #7b2cbf, #fefae0);
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    .btn-draft:hover {
+      background: linear-gradient(45deg, #bbd0ff, #606c38);
+      transform: translateY(-2px);
+    }
+  </style>
+    </form>
+    <div id="purchase-details-container" class="m-3 hide" >
+        @foreach ($purchase->purchase_lines as $line)
+            <div class="product-item" data-ordered-quantity="{{ $line->quantity }}">
+                <!-- You can include other details about the product here -->
+                <p>Product ID: {{ $line->product_id }} - Ordered Quantity: {{ $line->quantity }}</p>
+            </div>
+        @endforeach
+    </div>
+    
+    <script>
+        // Save as Draft button toggles draft flags then submits the same form
+        $(document).on('click', '#partialDraftBtn', function(){
+            $('#partial_is_draft').val('1');
+            $('#partial_draft_status').val('waiting_for_approval');
+            submitForm(false); // false means no validation required for draft
+        });
+
+        // Submit button with validation
+        $(document).on('click', '#partialSubmitBtn', function(){
+            $('#partial_is_draft').val('0');
+            $('#partial_draft_status').val('');
+            submitForm(true); // true means validation required for submit
+        });
+
+        function submitForm(requireValidation) {
+            // Clear previous error styling
+            $('#received_quantity').removeClass('is-invalid');
+            $('.invalid-feedback').remove();
+            
+            // Validation for Submit (not for Draft)
+            if (requireValidation) {
+                let receivedQuantity = $('#received_quantity').val().trim();
+                
+                if (!receivedQuantity) {
+                    $('#received_quantity').addClass('is-invalid');
+                    $('#received_quantity').after('<div class="invalid-feedback">Received quantity is required.</div>');
+                    toastr.error('Received quantity is required.');
+                    return;
+                }
+                
+                if (isNaN(receivedQuantity) || parseFloat(receivedQuantity) <= 0) {
+                    $('#received_quantity').addClass('is-invalid');
+                    $('#received_quantity').after('<div class="invalid-feedback">Please enter a valid positive number.</div>');
+                    toastr.error('Please enter a valid positive number for received quantity.');
+                    return;
+                }
+            }
+
+            // Initialize an array to store ordered quantities
+            let orderedQuantities = [];
+
+            // Loop through each product item to collect ordered quantities
+            $('#purchase-details-container .product-item').each(function() {
+                let orderedQuantity = parseFloat($(this).data('ordered-quantity'));
+                orderedQuantities.push(orderedQuantity);
+            });
+
+            // Get the received quantity value
+            let receivedQuantity = parseFloat($('#received_quantity').val());
+
+            // Check if received quantity exceeds any of the ordered quantities (only for submit)
+            if (requireValidation && receivedQuantity) {
+                let isValid = true;
+                orderedQuantities.forEach(orderedQuantity => {
+                    if (receivedQuantity > orderedQuantity) {
+                        toastr.error('Received quantity cannot be greater than Quantity Ordered: ' + orderedQuantity);
+                        isValid = false;
+                    }
+                });
+
+                if (!isValid) return;
+            }
+
+            var formData = $('#partialgrnForm').serialize();
+             
+            $.ajax({
+                url: $('#partialgrnForm').attr('action'),
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                data: formData,
+                success: function(response) {
+                    if (response.success == true) {
+                        toastr.success(response.msg);
+                        window.location.href = '/purchases/grn'
+                    } else {
+                        toastr.error(response.msg);
+                    }
+                },
+                error: function(xhr) {
+                    if(xhr.status === 422){
+                        toastr.error(xhr.responseJSON.message)
+                    }
+                    console.log(xhr)
+                    toastr.error('An error occurred while adding the GRN.');
+                }
+            });
+        }
+
+        // Remove validation styling when user starts typing
+        $('#received_quantity').on('input', function() {
+            $(this).removeClass('is-invalid');
+            $(this).next('.invalid-feedback').remove();
+        });
+    </script>
+</body>
+</html>
