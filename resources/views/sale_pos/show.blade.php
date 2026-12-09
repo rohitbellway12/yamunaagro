@@ -365,7 +365,17 @@
                                         </td>
                                     </tr>
                                 @endif
-                                 @if($sell->delivery_term == 'for')
+                                 @if(strtolower(trim($sell->delivery_term ?? '')) == 'for' && (float) $sell->shipping_charges > 0)
+                                <tr>
+                                    <th>{{ __('Freight Charges (FOR - Not Added)') }}: @if ($sell->shipping_details)
+                                            <br>({{ $sell->shipping_details }} <br> Truck Number :- {{ $sell->truck_no }})
+                                        @endif
+                                    </th>
+                                    <td></td>
+                                    <td><span class="display_currency pull-right"
+                                            data-currency_symbol="true">{{ $sell->shipping_charges }}</span></td>
+                                </tr>
+                                 @elseif((float) $sell->shipping_charges > 0)
                                 <tr>
                                     <th>{{ __('sale.shipping') }}: @if ($sell->shipping_details)
                                             <br>({{ $sell->shipping_details }} <br> Truck Number :- {{ $sell->truck_no }})
@@ -412,17 +422,21 @@
                                         </td>
                                     </tr>
                                 @endif
+                                @php
+                                    $display_final_total = $effective_final_total ?? $sell->final_total;
+                                    $display_round_off = $effective_round_off ?? $sell->round_off_amount;
+                                @endphp
                                 <tr>
                                     <th>{{ __('lang_v1.round_off') }}: </th>
                                     <td></td>
                                     <td><span class="display_currency pull-right"
-                                            data-currency_symbol="true">{{ $sell->round_off_amount }}</span></td>
+                                            data-currency_symbol="true">{{ $display_round_off }}</span></td>
                                 </tr>
                                 <tr>
                                     <th>{{ __('sale.total_payable') }}: </th>
                                     <td></td>
                                     <td><span class="display_currency pull-right"
-                                            data-currency_symbol="true">{{ $sell->final_total }}</span></td>
+                                            data-currency_symbol="true">{{ $display_final_total }}</span></td>
                                 </tr>
                                 @if ($sell->type != 'sales_order')
                                     <tr>
@@ -438,9 +452,13 @@
                                             <!-- Converting total paid to string for floating point substraction issue -->
                                             @php
                                                 $total_paid = (string) $total_paid;
+                                                $remaining_amt = $display_final_total - $total_paid;
+                                                if (abs($remaining_amt) < 0.01) {
+                                                    $remaining_amt = 0;
+                                                }
                                             @endphp
                                             <span class="display_currency pull-right"
-                                                data-currency_symbol="true">{{ $sell->final_total - $total_paid }}</span>
+                                                data-currency_symbol="true">{{ $remaining_amt }}</span>
                                         </td>
                                     </tr>
                                 @endif

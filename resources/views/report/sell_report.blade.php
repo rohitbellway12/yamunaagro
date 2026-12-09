@@ -663,7 +663,7 @@
                         </td>
 
                         <td>
-                            <span class="money">₹{{ round(($sell->quantity ?? 0) * ($sell->selling_price ?? 0)) }}</span>
+                            <span class="money">₹{{ round($sell->effective_amount ?? (($sell->quantity ?? 0) * ($sell->selling_price ?? 0))) }}</span>
                         </td>
 
                         <td>

@@ -194,13 +194,38 @@ class ReportController extends Controller
                 'transactions.tax_type as tax_type',
                 'transactions.freight_rate as freight_rate',
                 'transactions.is_driver_declaration',
+                'transactions.delivery_term',
+                'transactions.discount_type',
+                'transactions.discount_amount',
+                'transactions.total_before_tax',
+                'transactions.shipping_charges',
+                'transactions.tax_amount',
+                'transactions.round_off_amount',
+                'transactions.final_total',
+                'transactions.additional_expense_value_1',
+                'transactions.additional_expense_value_2',
+                'transactions.additional_expense_value_3',
+                'transactions.additional_expense_value_4',
+                DB::raw('(SELECT COUNT(*) FROM transaction_sell_lines tsl_c WHERE tsl_c.transaction_id = transactions.id) as line_count'),
                 DB::raw("(SELECT SUM(amount) FROM transporter_payments WHERE transporter_payments.transaction_id = transactions.id AND transporter_payments.payment_type = 'advance') as transporter_advance"),
                 DB::raw("(SELECT SUM(amount) FROM transporter_payments WHERE transporter_payments.transaction_id = transactions.id AND transporter_payments.payment_type = 'final') as transporter_final"),
                 DB::raw('(SELECT SUM(kasar) FROM transporter_payments WHERE transporter_payments.transaction_id = transactions.id) as transporter_kasar')
             )
             ->where('transactions.type', 'sell')
             ->orderBy('transactions.created_at', 'desc')
-            ->get();
+            ->get()
+            ->map(function ($row) {
+                $line_amt = ($row->quantity ?? 0) * ($row->selling_price ?? 0);
+                if (($row->line_count ?? 1) <= 1 && (float) ($row->final_total ?? 0) > 0) {
+                    $row->effective_amount = $this->transactionUtil->getEffectiveSellTotal($row);
+                } else {
+                    if (!empty($row->discount_amount) && ($row->discount_type ?? '') == 'percentage') {
+                        $line_amt -= ($line_amt * ((float) $row->discount_amount / 100));
+                    }
+                    $row->effective_amount = round($line_amt);
+                }
+                return $row;
+            });
 
         return view('report.sell_report', compact('sell_data'));
     }

@@ -1497,8 +1497,11 @@ class TransactionUtil extends Util
 
         // round off
         $output['round_off_label'] = !empty($il->round_off_label) ? $il->round_off_label . ':' : __('lang_v1.round_off') . ':';
-        $output['round_off'] = $this->num_round_f($transaction->round_off_amount, $show_currency, $business_details);
-        $output['round_off_amount'] = $transaction->round_off_amount;
+        // Receipt subtotal & total are already rounded to whole rupees via num_round_f(),
+        // so sub-rupee round_off_amount must not render as an extra ₹ 1 line.
+        $receipt_round_off = abs((float) $transaction->round_off_amount) >= 1 ? (float) $transaction->round_off_amount : 0;
+        $output['round_off'] = $this->num_round_f($receipt_round_off, $show_currency, $business_details);
+        $output['round_off_amount'] = $receipt_round_off;
         $output['total_exempt'] = $this->num_round_f($total_exempt, $show_currency, $business_details);
         $output['total_exempt_uf'] = $total_exempt;
 
@@ -3199,7 +3202,10 @@ class TransactionUtil extends Util
         $total_paid = $this->getTotalPaid($transaction_id);
 
         if (is_null($final_amount)) {
-            $final_amount = Transaction::find($transaction_id)->final_total;
+            $transaction = Transaction::find($transaction_id);
+            $final_amount = $transaction->type == 'sell'
+                ? $this->getEffectiveSellTotal($transaction)
+                : $transaction->final_total;
         }
 
         $status = 'due';
@@ -5298,6 +5304,13 @@ class TransactionUtil extends Util
                 'transactions.discount_amount',
                 'transactions.discount_type',
                 'transactions.total_before_tax',
+                'transactions.delivery_term',
+                'transactions.shipping_charges',
+                'transactions.round_off_amount',
+                'transactions.additional_expense_value_1',
+                'transactions.additional_expense_value_2',
+                'transactions.additional_expense_value_3',
+                'transactions.additional_expense_value_4',
                 'transactions.rp_redeemed',
                 'transactions.rp_redeemed_amount',
                 'transactions.rp_earned',
@@ -5346,6 +5359,46 @@ class TransactionUtil extends Util
         // }
 
         return $sells;
+    }
+
+    /**
+     * Compute the effective sell final_total matching printed invoices:
+     * excludes freight when delivery_term is 'for' (even on legacy rows where
+     * shipping_charges was baked into final_total) and rounds to whole rupees.
+     *
+     * @param  object  $transaction
+     * @return float
+     */
+    public function getEffectiveSellTotal($transaction)
+    {
+        $final_total = (float) ($transaction->final_total ?? 0);
+        $delivery_term = strtolower(trim($transaction->delivery_term ?? ''));
+        $shipping_charges = (float) ($transaction->shipping_charges ?? 0);
+
+        if ($delivery_term == 'for' && $shipping_charges > 0) {
+            $discount_amt = 0;
+            if (!empty($transaction->discount_amount)) {
+                if (($transaction->discount_type ?? '') == 'percentage') {
+                    $discount_amt = ((float) $transaction->discount_amount / 100) * (float) ($transaction->total_before_tax ?? 0);
+                } else {
+                    $discount_amt = (float) $transaction->discount_amount;
+                }
+            }
+            $add_exp = (float) ($transaction->additional_expense_value_1 ?? 0)
+                     + (float) ($transaction->additional_expense_value_2 ?? 0)
+                     + (float) ($transaction->additional_expense_value_3 ?? 0)
+                     + (float) ($transaction->additional_expense_value_4 ?? 0);
+            $tax_amt = (!empty($transaction->tax_amount) && (float) $transaction->tax_amount != $shipping_charges)
+                ? (float) $transaction->tax_amount
+                : 0;
+            $subtotal_est = (float) ($transaction->total_before_tax ?? 0) - $discount_amt + $tax_amt + (float) ($transaction->round_off_amount ?? 0) + $add_exp;
+
+            if ($final_total > ($subtotal_est + 0.01)) {
+                $final_total = max(0, $final_total - $shipping_charges);
+            }
+        }
+
+        return (float) round($final_total);
     }
 
     /**

@@ -487,26 +487,7 @@ class SellController extends Controller
                 ->removeColumn('id')
                 ->editColumn('final_total', function ($row) {
                     if (auth()->user()->can('show_sell_amount')) {
-                        $final_total = (float)$row->final_total;
-                        $delivery_term = strtolower(trim($row->delivery_term ?? ''));
-                        if ($delivery_term == 'for' && !empty($row->shipping_charges) && (float)$row->shipping_charges > 0) {
-                            $discount_amt = 0;
-                            if (!empty($row->discount_amount)) {
-                                if ($row->discount_type == 'percentage') {
-                                    $discount_amt = ($row->discount_amount / 100) * (float)$row->total_before_tax;
-                                } else {
-                                    $discount_amt = (float)$row->discount_amount;
-                                }
-                            }
-                            $add_exp = (float)($row->additional_expense_value_1 ?? 0) 
-                                     + (float)($row->additional_expense_value_2 ?? 0) 
-                                     + (float)($row->additional_expense_value_3 ?? 0) 
-                                     + (float)($row->additional_expense_value_4 ?? 0);
-                            $subtotal_est = (float)$row->total_before_tax - $discount_amt + (float)($row->tax_amount ?? 0) + (float)($row->round_off_amount ?? 0) + $add_exp;
-                            if ($final_total > ($subtotal_est + 0.01)) {
-                                $final_total = max(0, $final_total - (float)$row->shipping_charges);
-                            }
-                        }
+                        $final_total = $this->transactionUtil->getEffectiveSellTotal($row);
                         return '<span class="final-total" data-orig-value="' . $final_total . '">' . $this->transactionUtil->num_f($final_total, true) . '</span>';
                     }
                     return '<td>
@@ -527,33 +508,11 @@ class SellController extends Controller
                 })
                 ->addColumn('total_remaining', function ($row) {
                     if (auth()->user()->can('show_sell_amount')) {
-                        $final_total = (float)$row->final_total;
-                        $delivery_term = strtolower(trim($row->delivery_term ?? ''));
-                        if ($delivery_term == 'for' && !empty($row->shipping_charges) && (float)$row->shipping_charges > 0) {
-                            $discount_amt = 0;
-                            if (!empty($row->discount_amount)) {
-                                if ($row->discount_type == 'percentage') {
-                                    $discount_amt = ($row->discount_amount / 100) * (float)$row->total_before_tax;
-                                } else {
-                                    $discount_amt = (float)$row->discount_amount;
-                                }
-                            }
-                            $add_exp = (float)($row->additional_expense_value_1 ?? 0) 
-                                     + (float)($row->additional_expense_value_2 ?? 0) 
-                                     + (float)($row->additional_expense_value_3 ?? 0) 
-                                     + (float)($row->additional_expense_value_4 ?? 0);
-                            $tax_amt = 0;
-                            if (!empty($row->tax_amount) && (float)$row->tax_amount != (float)$row->shipping_charges) {
-                                $tax_amt = (float)$row->tax_amount;
-                            }
-                            $subtotal_est = (float)$row->total_before_tax - $discount_amt + $tax_amt + (float)($row->round_off_amount ?? 0) + $add_exp;
-                            if ($final_total > ($subtotal_est + 0.01)) {
-                                $final_total = max(0, $final_total - (float)$row->shipping_charges);
-                            } else {
-                                $final_total = $subtotal_est;
-                            }
+                        $final_total = $this->transactionUtil->getEffectiveSellTotal($row);
+                        $total_remaining = $final_total - (float) $row->total_paid;
+                        if (abs($total_remaining) < 0.01) {
+                            $total_remaining = 0;
                         }
-                        $total_remaining = $final_total - $row->total_paid;
                         $total_remaining_html = '<span class="payment_due" data-orig-value="' . $total_remaining . '">' . $this->transactionUtil->num_f($total_remaining, true) . '</span>';
                     } else {
                         return '
@@ -980,6 +939,11 @@ class SellController extends Controller
         }
         $status_color_in_activity = Transaction::sales_order_statuses();
         $sales_orders = $sell->salesOrders();
+        $effective_final_total = $this->transactionUtil->getEffectiveSellTotal($sell);
+        $effective_round_off = (float) $sell->round_off_amount;
+        if (abs($effective_round_off) < 0.0001 && abs($effective_final_total - (float) $sell->final_total) > 0.0001 && abs($effective_final_total - (float) $sell->final_total) < 1) {
+            $effective_round_off = $effective_final_total - (float) $sell->final_total;
+        }
 
         return view('sale_pos.show')
             ->with(compact(
@@ -995,7 +959,9 @@ class SellController extends Controller
                 'statuses',
                 'status_color_in_activity',
                 'sales_orders',
-                'line_taxes'
+                'line_taxes',
+                'effective_final_total',
+                'effective_round_off'
             ));
     }
 

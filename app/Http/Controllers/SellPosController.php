@@ -1279,14 +1279,7 @@ class SellPosController extends Controller
                 //    dd($input);
 
                 $finalTotal = (float) str_replace(',', '', $input['final_total']);
-                $shippingCharges = (float) str_replace(',', '', $input['shipping_charges'] ?? 0);
-                $deliveryTerm = strtolower(trim($input['delivery_term'] ?? ''));
-
-                if ($deliveryTerm == 'ex_factory') {
-                    $input['final_total'] = $finalTotal - $shippingCharges;
-                } else {
-                    $input['final_total'] = $finalTotal;
-                }
+                $input['final_total'] = $finalTotal;
 
                 $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
 

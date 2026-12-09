@@ -268,7 +268,10 @@ class TransactionPaymentController extends Controller
                 foreach ($affected_transaction_ids as $affected_transaction_id) {
                     $affected_transaction = Transaction::find($affected_transaction_id);
                     if (!empty($affected_transaction)) {
-                        $payment_status = $this->transactionUtil->updatePaymentStatus($affected_transaction_id, $affected_transaction->final_total);
+                        $effective_final = $affected_transaction->type == 'sell'
+                            ? $this->transactionUtil->getEffectiveSellTotal($affected_transaction)
+                            : $affected_transaction->final_total;
+                        $payment_status = $this->transactionUtil->updatePaymentStatus($affected_transaction_id, $effective_final);
                         if ($affected_transaction_id == $transaction->id) {
                             $transaction->payment_status = $payment_status;
                         }
@@ -555,7 +558,10 @@ class TransactionPaymentController extends Controller
                 $payment_types = $this->transactionUtil->payment_types($transaction->location, $show_advance);
 
                 $paid_amount = $this->transactionUtil->getTotalPaid($transaction_id);
-                $amount = $transaction->final_total - $paid_amount;
+                $effective_total = $transaction->type == 'sell'
+                    ? $this->transactionUtil->getEffectiveSellTotal($transaction)
+                    : $transaction->final_total;
+                $amount = $effective_total - $paid_amount;
                 if ($amount < 0) {
                     $amount = 0;
                 }
@@ -625,11 +631,13 @@ class TransactionPaymentController extends Controller
                         ->where('business_id', $business_id)
                         ->where('type', 'sell')
                         ->whereIn('payment_status', ['due', 'partial'])
-                        ->select('id as transaction_id', 'invoice_no as invoice_number', 'final_total as purchase_price')
                         ->get()
                         ->map(function($inv) {
-                            $paid_amount = $this->transactionUtil->getTotalPaid($inv->transaction_id);
-                            $due_amount = $inv->purchase_price - $paid_amount;
+                            $paid_amount = $this->transactionUtil->getTotalPaid($inv->id);
+                            $effective_total = $this->transactionUtil->getEffectiveSellTotal($inv);
+                            $due_amount = $effective_total - $paid_amount;
+                            $inv->transaction_id = $inv->id;
+                            $inv->invoice_number = $inv->invoice_no;
                             $inv->purchase_price = $due_amount > 0 ? $due_amount : 0;
                             $inv->net_weight = 1;
                             return $inv;
@@ -786,11 +794,13 @@ class TransactionPaymentController extends Controller
                     ->where('business_id', $business_id)
                     ->where('type', 'sell')
                     ->whereIn('payment_status', ['due', 'partial'])
-                    ->select('id as transaction_id', 'invoice_no as invoice_number', 'final_total as purchase_price')
                     ->get()
                     ->map(function ($inv) {
-                        $paid_amount = $this->transactionUtil->getTotalPaid($inv->transaction_id);
-                        $due_amount = $inv->purchase_price - $paid_amount;
+                        $paid_amount = $this->transactionUtil->getTotalPaid($inv->id);
+                        $effective_total = $this->transactionUtil->getEffectiveSellTotal($inv);
+                        $due_amount = $effective_total - $paid_amount;
+                        $inv->transaction_id = $inv->id;
+                        $inv->invoice_number = $inv->invoice_no;
                         $inv->purchase_price = $due_amount > 0 ? $due_amount : 0;
                         $inv->net_weight = 1;
                         return $inv;
@@ -1074,7 +1084,10 @@ class TransactionPaymentController extends Controller
             $this->syncDiscountExpenses($last_payment);
             $payment_inputs['transaction_type'] = 'sell';
             event(new TransactionPaymentAdded($last_payment, $payment_inputs));
-            $this->transactionUtil->updatePaymentStatus($transaction->id, $transaction->final_total);
+            $this->transactionUtil->updatePaymentStatus(
+                $transaction->id,
+                $this->transactionUtil->getEffectiveSellTotal($transaction)
+            );
             $created_any = true;
         }
 

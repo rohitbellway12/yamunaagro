@@ -84,8 +84,13 @@
 
                 <div class="col-md-4">
                     <div class="well">
+                        @php
+                            $display_payment_total = $transaction->type == 'sell'
+                                ? app(\App\Utils\TransactionUtil::class)->getEffectiveSellTotal($transaction)
+                                : $transaction->final_total;
+                        @endphp
                         <strong>@lang('sale.total_amount'): </strong><span class="display_currency"
-                            data-currency_symbol="true">{{ $transaction->final_total }}</span><br>
+                            data-currency_symbol="true">{{ $display_payment_total }}</span><br>
                        {{-- shiv mod --}}
                             @if ($transaction->delivery_term =='ex_factory')
                         <strong>Freight Total: </strong> ₹{{$totalPayByCash}}

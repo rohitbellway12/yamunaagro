@@ -1343,9 +1343,13 @@ class ContactController extends Controller
         $ledger_entries = [];
 
         foreach ($transactions as $transaction) {
-            $ordered_total = isset($po_gross_totals[$transaction->id])
-                ? (float) $po_gross_totals[$transaction->id]
-                : (float) $transaction->final_total;
+            if (isset($po_gross_totals[$transaction->id])) {
+                $ordered_total = (float) $po_gross_totals[$transaction->id];
+            } elseif ($transaction->type == 'sell') {
+                $ordered_total = $this->transactionUtil->getEffectiveSellTotal($transaction);
+            } else {
+                $ordered_total = (float) $transaction->final_total;
+            }
             $actual_total = $ordered_total;
 
             if ($transaction->type == 'purchase' && isset($grn_totals[$transaction->id])) {
@@ -1441,9 +1445,13 @@ class ContactController extends Controller
                     ];
                 }
 
-                $ordered_total = isset($po_gross_totals[$transaction->id])
-                    ? (float) $po_gross_totals[$transaction->id]
-                    : (float) $transaction->final_total;
+                if (isset($po_gross_totals[$transaction->id])) {
+                    $ordered_total = (float) $po_gross_totals[$transaction->id];
+                } elseif ($transaction->type == 'sell') {
+                    $ordered_total = $this->transactionUtil->getEffectiveSellTotal($transaction);
+                } else {
+                    $ordered_total = (float) $transaction->final_total;
+                }
                 $actual_total = $ordered_total;
 
                 if ($transaction->type == 'purchase' && isset($grn_totals[$transaction->id])) {
