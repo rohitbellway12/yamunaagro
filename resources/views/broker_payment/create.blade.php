@@ -42,15 +42,26 @@
         </div>
 
         <!-- Stats Grid -->
-        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-6 tw-mb-8">
+        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-4 tw-gap-6 tw-mb-8">
             <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-blue-100">
                 <div class="tw-flex tw-items-center tw-mb-2">
                     <div class="tw-p-2 tw-bg-blue-50 tw-rounded-lg tw-mr-3">
                         <i class="fa fa-calculator tw-text-blue-600"></i>
                     </div>
-                    <span class="tw-text-sm tw-font-medium tw-text-gray-500">Total Commission</span>
+                    <span class="tw-text-sm tw-font-medium tw-text-gray-500">Total Gross Commission</span>
                 </div>
                 <div class="tw-text-2xl tw-font-bold tw-text-gray-900">₹{{ number_format($total_commission, 2) }}</div>
+            </div>
+
+            <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-amber-100">
+                <div class="tw-flex tw-items-center tw-mb-2">
+                    <div class="tw-p-2 tw-bg-amber-50 tw-rounded-lg tw-mr-3">
+                        <i class="fa fa-percent tw-text-amber-600"></i>
+                    </div>
+                    <span class="tw-text-sm tw-font-medium tw-text-gray-500">TDS (5% &gt; ₹15k/FY)</span>
+                </div>
+                <div class="tw-text-2xl tw-font-bold tw-text-amber-600">₹{{ number_format($total_tds ?? 0, 2) }}</div>
+                <div class="tw-text-xs tw-text-gray-500 tw-mt-1">Net Payable: ₹{{ number_format($net_commission ?? $total_commission, 2) }}</div>
             </div>
 
             <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-green-100">
@@ -68,7 +79,7 @@
                     <div class="tw-p-2 tw-bg-rose-50 tw-rounded-lg tw-mr-3">
                         <i class="fa fa-exclamation-circle tw-text-rose-600"></i>
                     </div>
-                    <span class="tw-text-sm tw-font-medium tw-text-gray-500">Remaining Due</span>
+                    <span class="tw-text-sm tw-font-medium tw-text-gray-500">Remaining Due (After TDS)</span>
                 </div>
                 <div class="tw-text-2xl tw-font-bold tw-text-rose-600">₹{{ number_format($total_due, 2) }}</div>
                 <div class="tw-absolute tw-bottom-0 tw-right-0 tw-opacity-10">
@@ -109,7 +120,7 @@
                     <div class="tw-space-y-2">
                         <label class="tw-block tw-text-sm tw-font-bold tw-text-gray-700">Payment Date</label>
                         <div class="tw-relative">
-                            <input type="text" name="payment_date" id="payment_date_page" value="{{ date('m/d/Y H:i') }}" class="tw-w-full tw-pl-4 tw-pr-4 tw-py-3 tw-bg-gray-50 tw-border tw-border-gray-200 tw-rounded-xl focus:tw-ring-2 focus:tw-ring-indigo-500 focus:tw-outline-none tw-transition-all" readonly required>
+                            <input type="text" name="payment_date" id="payment_date_page" value="{{ @format_datetime(now()) }}" class="tw-w-full tw-pl-4 tw-pr-4 tw-py-3 tw-bg-gray-50 tw-border tw-border-gray-200 tw-rounded-xl focus:tw-ring-2 focus:tw-ring-indigo-500 focus:tw-outline-none tw-transition-all" readonly required>
                         </div>
                     </div>
 
@@ -129,7 +140,7 @@
                 <!-- Footer Buttons -->
                 <div class="tw-mt-8 tw-flex tw-items-center tw-justify-end tw-gap-4">
                     <a href="{{ route('broker.index') }}" class="tw-px-6 tw-py-3 tw-text-gray-600 tw-font-bold hover:tw-text-gray-800 tw-transition-colors">Cancel</a>
-                    <button type="submit" class="tw-bg-indigo-600 tw-text-white tw-font-bold tw-py-3 tw-px-10 tw-rounded-xl tw-shadow-lg tw-shadow-indigo-200 hover:tw-bg-indigo-700 tw-transition-all active:tw-scale-95">
+                    <button type="submit" id="save_broker_payment_btn" class="tw-bg-indigo-600 tw-text-white tw-font-bold tw-py-3 tw-px-10 tw-rounded-xl tw-shadow-lg tw-shadow-indigo-200 hover:tw-bg-indigo-700 tw-transition-all active:tw-scale-95">
                         <i class="fa fa-save tw-mr-2"></i> Save Payment
                     </button>
                 </div>
@@ -150,6 +161,9 @@
             });
         }
         $('.select2').select2();
+        $('#broker_payment_form').on('submit', function() {
+            $('#save_broker_payment_btn').prop('disabled', true);
+        });
     });
 </script>
 @endsection

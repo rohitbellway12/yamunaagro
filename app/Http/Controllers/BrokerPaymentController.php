@@ -38,22 +38,20 @@ class BrokerPaymentController extends Controller
     public function create(Request $request)
     {
         try {
-            $business_id = request()->session()->get('user.business_id');
+            $business_id = (int) request()->session()->get('user.business_id');
             $broker_id = $request->input('broker_id');
 
-            $broker = Broker::findOrFail($broker_id);
+            $broker = Broker::where('business_id', $business_id)->findOrFail($broker_id);
 
-            // Summaries
-            $total_commission = Transaction::where('business_id', $business_id)
-                ->where('broker_id', $broker_id)
-                ->where('type', 'purchase')
-                ->sum('broker_commission_amount');
+            $brokerUtil = app(\App\Utils\BrokerUtil::class);
+            $ledgerData = $brokerUtil->getLedgerData($business_id, $broker, 'all');
+            $overall = $ledgerData['overall'];
 
-            $total_paid = BrokerPayment::where('business_id', $business_id)
-                ->where('broker_id', $broker_id)
-                ->sum('amount');
-
-            $total_due = $total_commission - $total_paid;
+            $total_commission = $overall['total_gross_commission'];
+            $total_tds = $overall['total_tds'];
+            $net_commission = $overall['total_net_commission'];
+            $total_paid = $overall['total_paid'];
+            $total_due = $overall['remaining_due'];
 
             // Invoices list
             $invoices = Transaction::where('business_id', $business_id)
@@ -64,7 +62,16 @@ class BrokerPaymentController extends Controller
 
             $payment_types = $this->transactionUtil->payment_types();
             
-            return view('broker_payment.create', compact('broker', 'total_commission', 'total_paid', 'total_due', 'invoices', 'payment_types'));
+            return view('broker_payment.create', compact(
+                'broker',
+                'total_commission',
+                'total_tds',
+                'net_commission',
+                'total_paid',
+                'total_due',
+                'invoices',
+                'payment_types'
+            ));
         } catch (\Exception $e) {
             \Log::error('Error loading Pay Broker page: ' . $e->getMessage());
             return redirect()->back()->with('status', ['success' => false, 'msg' => 'Broker not found']);

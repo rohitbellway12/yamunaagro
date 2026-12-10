@@ -53,35 +53,62 @@
         </div>
 
         @if(!empty($broker))
-        <div class="tw-mb-4 tw-flex tw-items-center tw-justify-between">
+        <div class="tw-mb-4 tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3">
             <span class="tw-inline-flex tw-items-center tw-px-4 tw-py-1.5 tw-rounded-full tw-text-sm tw-font-semibold tw-bg-indigo-50 tw-text-indigo-700 tw-border tw-border-indigo-100">
                 <i class="fa fa-calendar tw-mr-2"></i>
                 Period: {{ $financialYears[$financial_year] ?? 'All Financial Years' }}
             </span>
+            <a href="{{ route('broker-payments.create', ['broker_id' => $broker->id]) }}" class="tw-inline-flex tw-items-center tw-px-4 tw-py-2 tw-bg-emerald-600 tw-text-white tw-font-semibold tw-rounded-xl hover:tw-bg-emerald-700 tw-transition-all tw-shadow-sm">
+                <i class="fa fa-plus-circle tw-mr-2"></i> Record Payment
+            </a>
         </div>
-        <!-- Summary Grid -->
-        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-4 tw-gap-6 tw-mb-8">
-            <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-50">
-                <span class="tw-text-sm tw-font-medium tw-text-gray-500">Broker Name</span>
-                <div class="tw-text-xl tw-font-bold tw-text-indigo-600">{{ $broker->name }}</div>
-            </div>
-            <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-50">
-                <span class="tw-text-sm tw-font-medium tw-text-gray-500">Mobile</span>
-                <div class="tw-text-xl tw-font-bold tw-text-gray-900">{{ $broker->mobile_number }}</div>
-            </div>
-            <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-50">
-                <span class="tw-text-sm tw-font-medium tw-text-gray-500">Brokerage Rate</span>
-                <div class="tw-text-xl tw-font-bold tw-text-gray-900">₹{{ number_format($broker->brokerage_per_ton, 2) }}/Ton</div>
-            </div>
-            <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-50">
-                <span class="tw-text-sm tw-font-medium tw-text-gray-500">Total Received Qty</span>
-                @php
-                    $total_received_qty = $ledger->where('type', 'credit')->sum('received_qty');
-                @endphp
-                <div class="tw-text-xl tw-font-bold tw-text-emerald-600">
-                    {{ number_format($total_received_qty, 2) }} kg
-                    <span class="tw-text-xs tw-text-gray-400 tw-font-normal">({{ number_format($total_received_qty / 1000, 2) }} Ton)</span>
+
+        <!-- Broker Info & Accounting Summary -->
+        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 lg:tw-grid-cols-6 tw-gap-4 tw-mb-8">
+            <div class="tw-bg-white tw-p-5 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-50">
+                <span class="tw-text-xs tw-font-semibold tw-uppercase tw-text-gray-400">Broker</span>
+                <div class="tw-text-lg tw-font-bold tw-text-indigo-600 tw-mt-1">{{ $broker->name }}</div>
+                <div class="tw-text-xs tw-text-gray-500 tw-mt-1">
+                    Rate: ₹{{ number_format($broker->brokerage_per_ton, 2) }}/Ton
+                    @if(!empty($broker->mobile_number)) | {{ $broker->mobile_number }} @endif
                 </div>
+            </div>
+            <div class="tw-bg-white tw-p-5 tw-rounded-2xl tw-shadow-sm tw-border tw-border-slate-100">
+                <span class="tw-text-xs tw-font-semibold tw-uppercase tw-text-gray-400">Opening Balance</span>
+                <div class="tw-text-lg tw-font-bold tw-text-gray-900 tw-mt-1">₹{{ number_format($ledgerSummary['opening_balance'], 2) }}</div>
+                <div class="tw-text-xs tw-text-gray-400 tw-mt-1">{{ $financial_year === 'all' ? 'All years view' : 'Carried forward' }}</div>
+            </div>
+            <div class="tw-bg-white tw-p-5 tw-rounded-2xl tw-shadow-sm tw-border tw-border-emerald-100">
+                <span class="tw-text-xs tw-font-semibold tw-uppercase tw-text-gray-400">Gross Commission</span>
+                <div class="tw-text-lg tw-font-bold tw-text-emerald-600 tw-mt-1">₹{{ number_format($ledgerSummary['period_gross_commission'], 2) }}</div>
+                <div class="tw-text-xs tw-text-gray-500 tw-mt-1">
+                    {{ number_format($ledgerSummary['period_received_qty'], 2) }} kg ({{ number_format($ledgerSummary['period_received_qty'] / 1000, 2) }} Ton)
+                </div>
+            </div>
+            <div class="tw-bg-white tw-p-5 tw-rounded-2xl tw-shadow-sm tw-border tw-border-amber-100">
+                <span class="tw-text-xs tw-font-semibold tw-uppercase tw-text-gray-400">TDS @ 5% (&gt; ₹15k/FY)</span>
+                <div class="tw-text-lg tw-font-bold tw-text-amber-600 tw-mt-1">₹{{ number_format($ledgerSummary['period_tds'], 2) }}</div>
+                <div class="tw-text-xs tw-text-gray-500 tw-mt-1">
+                    @if($financial_year !== 'all')
+                        @if($ledgerSummary['period_gross_commission'] > \App\Utils\BrokerUtil::TDS_THRESHOLD)
+                            <span class="tw-text-amber-700 tw-font-semibold">Limit ₹15,000 crossed</span>
+                        @else
+                            ₹{{ number_format(max(0, \App\Utils\BrokerUtil::TDS_THRESHOLD - $ledgerSummary['period_gross_commission']), 2) }} left before 5% TDS
+                        @endif
+                    @else
+                        Net Comm: ₹{{ number_format($ledgerSummary['period_net_commission'], 2) }}
+                    @endif
+                </div>
+            </div>
+            <div class="tw-bg-white tw-p-5 tw-rounded-2xl tw-shadow-sm tw-border tw-border-rose-100">
+                <span class="tw-text-xs tw-font-semibold tw-uppercase tw-text-gray-400">Paid (Period)</span>
+                <div class="tw-text-lg tw-font-bold tw-text-rose-600 tw-mt-1">₹{{ number_format($ledgerSummary['period_paid'], 2) }}</div>
+                <div class="tw-text-xs tw-text-gray-400 tw-mt-1">Net Comm: ₹{{ number_format($ledgerSummary['period_net_commission'], 2) }}</div>
+            </div>
+            <div class="tw-bg-white tw-p-5 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-100">
+                <span class="tw-text-xs tw-font-semibold tw-uppercase tw-text-gray-400">Closing Balance</span>
+                <div class="tw-text-lg tw-font-bold tw-text-indigo-600 tw-mt-1">₹{{ number_format($ledgerSummary['closing_balance'], 2) }}</div>
+                <div class="tw-text-xs tw-text-gray-500 tw-mt-1">Net payable after TDS</div>
             </div>
         </div>
 
@@ -96,13 +123,33 @@
                                 <th class="tw-px-4 tw-py-4">Description</th>
                                 <th class="tw-px-4 tw-py-4">Reference</th>
                                 <th class="tw-px-4 tw-py-4 tw-text-right">Received Qty</th>
+                                <th class="tw-px-4 tw-py-4 tw-text-right">Credit (Gross Comm.)</th>
+                                <th class="tw-px-4 tw-py-4 tw-text-right">TDS (5% u/s 194H)</th>
                                 <th class="tw-px-4 tw-py-4 tw-text-right">Debit (Payment)</th>
-                                <th class="tw-px-4 tw-py-4 tw-text-right">Credit (Commission)</th>
                                 <th class="tw-px-4 tw-py-4 tw-text-right">Balance</th>
                             </tr>
                         </thead>
                         <tbody class="tw-divide-y tw-divide-gray-50">
-                            @php $running_balance = 0; @endphp
+                            @php
+                                $showOpeningRow = ($financial_year !== 'all' && abs($ledgerSummary['opening_balance']) > 0);
+                            @endphp
+                            @if($showOpeningRow)
+                                <tr class="tw-bg-slate-50/80">
+                                    <td class="tw-px-4 tw-py-4">
+                                        <div class="tw-text-sm tw-font-semibold tw-text-gray-900">{{ !empty($fyStartDate) ? @format_datetime($fyStartDate) : '--' }}</div>
+                                    </td>
+                                    <td class="tw-px-4 tw-py-4">
+                                        <div class="tw-text-sm tw-font-semibold tw-text-slate-700">Opening Balance (Carried Forward)</div>
+                                    </td>
+                                    <td class="tw-px-4 tw-py-4"><span class="tw-text-sm tw-text-gray-400">--</span></td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right"><span class="tw-text-sm tw-text-gray-400">--</span></td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right"><span class="tw-text-sm tw-text-gray-400">--</span></td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right"><span class="tw-text-sm tw-text-gray-400">--</span></td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right"><span class="tw-text-sm tw-text-gray-400">--</span></td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right tw-font-bold tw-text-slate-900">₹{{ number_format($ledgerSummary['opening_balance'], 2) }}</td>
+                                </tr>
+                            @endif
+
                             @forelse($ledger as $item)
                                 <tr class="hover:tw-bg-gray-50/50">
                                     <td class="tw-px-4 tw-py-4">
@@ -122,43 +169,53 @@
                                             <span class="tw-text-sm tw-text-gray-400">--</span>
                                         @endif
                                     </td>
-                                    <td class="tw-px-4 tw-py-4 tw-text-right ledger-debit">
-                                        {{ $item->type == 'debit' ? '₹' . number_format($item->amount, 2) : '' }}
-                                    </td>
                                     <td class="tw-px-4 tw-py-4 tw-text-right ledger-credit">
                                         {{ $item->type == 'credit' ? '₹' . number_format($item->amount, 2) : '' }}
+                                    </td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right tw-text-amber-600 tw-font-semibold">
+                                        @if($item->type == 'credit' && $item->tds_amount > 0)
+                                            ₹{{ number_format($item->tds_amount, 2) }}
+                                            @if(!empty($item->is_tds_catchup))
+                                                <div class="tw-text-xs tw-text-amber-500 tw-font-normal">5% (> ₹15k FY)</div>
+                                            @endif
+                                        @elseif($item->type == 'credit')
+                                            <span class="tw-text-xs tw-text-gray-400 tw-font-normal">₹0.00</span>
+                                        @endif
+                                    </td>
+                                    <td class="tw-px-4 tw-py-4 tw-text-right ledger-debit">
+                                        {{ $item->type == 'debit' ? '₹' . number_format($item->amount, 2) : '' }}
                                     </td>
                                     <td class="tw-px-4 tw-py-4 tw-text-right tw-font-bold tw-text-gray-900">
                                         ₹{{ number_format($item->balance, 2) }}
                                     </td>
                                 </tr>
                             @empty
+                                @if(!$showOpeningRow)
                                 <tr>
-                                    <td colspan="7" class="tw-text-center tw-py-12 tw-text-gray-500">No transactions found for this broker.</td>
+                                    <td colspan="8" class="tw-text-center tw-py-12 tw-text-gray-500">No transactions found for this broker in the selected period.</td>
                                 </tr>
+                                @endif
                             @endforelse
                         </tbody>
-                        @if($ledger->isNotEmpty())
-                        @php
-                            $total_received_qty = $ledger->where('type', 'credit')->sum('received_qty');
-                            $total_debit = $ledger->where('type', 'debit')->sum('amount');
-                            $total_credit = $ledger->where('type', 'credit')->sum('amount');
-                        @endphp
+                        @if($ledger->isNotEmpty() || $showOpeningRow)
                         <tfoot class="tw-bg-gray-50 tw-border-t-2 tw-border-gray-200">
                             <tr>
-                                <th colspan="3" class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-gray-700">Total:</th>
+                                <th colspan="3" class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-gray-700">Period Total:</th>
                                 <th class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-gray-900">
-                                    {{ number_format($total_received_qty, 2) }} kg
-                                    <div class="tw-text-xs tw-text-gray-500 tw-font-normal">({{ number_format($total_received_qty / 1000, 2) }} Ton)</div>
-                                </th>
-                                <th class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-red-600">
-                                    {{ $total_debit > 0 ? '₹' . number_format($total_debit, 2) : '--' }}
+                                    {{ number_format($ledgerSummary['period_received_qty'], 2) }} kg
+                                    <div class="tw-text-xs tw-text-gray-500 tw-font-normal">({{ number_format($ledgerSummary['period_received_qty'] / 1000, 2) }} Ton)</div>
                                 </th>
                                 <th class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-emerald-600">
-                                    {{ $total_credit > 0 ? '₹' . number_format($total_credit, 2) : '--' }}
+                                    {{ $ledgerSummary['period_gross_commission'] > 0 ? '₹' . number_format($ledgerSummary['period_gross_commission'], 2) : '--' }}
+                                </th>
+                                <th class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-amber-600">
+                                    {{ $ledgerSummary['period_tds'] > 0 ? '₹' . number_format($ledgerSummary['period_tds'], 2) : '₹0.00' }}
+                                </th>
+                                <th class="tw-px-4 tw-py-3 tw-text-right tw-text-sm tw-font-bold tw-text-red-600">
+                                    {{ $ledgerSummary['period_paid'] > 0 ? '₹' . number_format($ledgerSummary['period_paid'], 2) : '--' }}
                                 </th>
                                 <th class="tw-px-4 tw-py-3 tw-text-right tw-text-base tw-font-bold tw-text-indigo-600">
-                                    ₹{{ number_format($ledger->last()->balance, 2) }}
+                                    ₹{{ number_format($ledgerSummary['closing_balance'], 2) }}
                                 </th>
                             </tr>
                         </tfoot>
@@ -184,7 +241,7 @@
 <script>
     $(document).ready(function() {
         $('.select2').select2();
-        @if(!empty($ledger) && count($ledger) > 0)
+        @if(!empty($broker) && ($ledger->isNotEmpty() || ($financial_year !== 'all' && abs($ledgerSummary['opening_balance']) > 0)))
         $('#broker_ledger_table').DataTable({
             dom: 'Bfrtip',
             buttons: ['copy', 'csv', 'excel', 'pdf', 'print'],
