@@ -127,6 +127,8 @@ class BrokerUtil
             ->where('g_r_n_s.is_draft', 0)
             ->select(
                 'g_r_n_s.id as source_id',
+                'transactions.id as transaction_id',
+                'transactions.transaction_date as po_date',
                 DB::raw('COALESCE(g_r_n_s.custom_grn_date, g_r_n_s.created_at) as date'),
                 'transactions.ref_no',
                 'g_r_n_s.invoice_number',
@@ -140,6 +142,8 @@ class BrokerUtil
 
                 return (object) [
                     'source_id' => $row->source_id,
+                    'transaction_id' => (int) $row->transaction_id,
+                    'po_date' => $row->po_date,
                     'date' => $row->date,
                     'fy_key' => $this->getFinancialYearKey($row->date),
                     'ref_no' => $row->ref_no,
@@ -168,6 +172,8 @@ class BrokerUtil
             ->groupBy('transactions.id', 'transactions.transaction_date', 'transactions.ref_no')
             ->select(
                 'transactions.id as source_id',
+                'transactions.id as transaction_id',
+                'transactions.transaction_date as po_date',
                 'transactions.transaction_date as date',
                 'transactions.ref_no',
                 DB::raw('SUM(purchase_lines.quantity) as received_qty')
@@ -179,6 +185,8 @@ class BrokerUtil
 
                 return (object) [
                     'source_id' => $row->source_id,
+                    'transaction_id' => (int) $row->transaction_id,
+                    'po_date' => $row->po_date,
                     'date' => $row->date,
                     'fy_key' => $this->getFinancialYearKey($row->date),
                     'ref_no' => $row->ref_no,
@@ -218,21 +226,26 @@ class BrokerUtil
         }
 
         // Fetch Broker Payments (Debits)
-        $payments = BrokerPayment::with('transaction')
+        $payments = BrokerPayment::with(['transaction', 'transactions'])
             ->where('business_id', $businessId)
             ->where('broker_id', $broker->id)
             ->get()
             ->map(function ($payment) {
-                $ref = $payment->payment_ref_no;
-                if (empty($ref) && $payment->transaction) {
-                    $ref = $payment->transaction->ref_no;
+                $linkedRefs = $payment->transactions->pluck('ref_no')->filter()->values()->all();
+                if (empty($linkedRefs) && $payment->transaction && !empty($payment->transaction->ref_no)) {
+                    $linkedRefs = [$payment->transaction->ref_no];
                 }
+
+                $refParts = array_filter([
+                    $payment->payment_ref_no,
+                    !empty($linkedRefs) ? implode(', ', $linkedRefs) : null,
+                ]);
 
                 return (object) [
                     'source_id' => $payment->id,
                     'date' => $payment->payment_date,
                     'fy_key' => $this->getFinancialYearKey($payment->payment_date),
-                    'ref_no' => $ref ?: '',
+                    'ref_no' => implode(' | ', $refParts),
                     'received_qty' => null,
                     'amount' => round((float) $payment->amount, 2),
                     'tds_amount' => 0.0,
@@ -311,6 +324,7 @@ class BrokerUtil
 
         return [
             'ledger' => $ledger,
+            'commissions' => $commissions,
             'opening_balance' => $openingBalance,
             'closing_balance' => $runningBalance,
             'period_received_qty' => $periodReceivedQty,
@@ -332,5 +346,97 @@ class BrokerUtil
                 'current_fy_threshold_remaining' => max(0.0, round(self::TDS_THRESHOLD - $currentFyGross, 2)),
             ],
         ];
+    }
+
+    /**
+     * Get PO-level commission, TDS, already-allocated paid, and remaining due for multi-select payments.
+     */
+    public function getPayablePurchases(int $businessId, Broker $broker, ?array $ledgerData = null): Collection
+    {
+        $ledgerData = $ledgerData ?? $this->getLedgerData($businessId, $broker, 'all');
+        $commissions = $ledgerData['commissions'] ?? collect();
+        $fyTracking = $ledgerData['fy_tracking'] ?? [];
+
+        $pivotAllocated = DB::table('broker_payment_transactions as bpt')
+            ->join('broker_payments as bp', 'bp.id', '=', 'bpt.broker_payment_id')
+            ->where('bp.business_id', $businessId)
+            ->where('bp.broker_id', $broker->id)
+            ->groupBy('bpt.transaction_id')
+            ->select('bpt.transaction_id', DB::raw('SUM(bpt.allocated_amount) as paid_amount'))
+            ->pluck('paid_amount', 'transaction_id');
+
+        $legacyAllocated = DB::table('broker_payments as bp')
+            ->where('bp.business_id', $businessId)
+            ->where('bp.broker_id', $broker->id)
+            ->whereNotNull('bp.transaction_id')
+            ->whereNotExists(function ($q) {
+                $q->select(DB::raw(1))
+                    ->from('broker_payment_transactions as bpt')
+                    ->whereColumn('bpt.broker_payment_id', 'bp.id');
+            })
+            ->groupBy('bp.transaction_id')
+            ->select('bp.transaction_id', DB::raw('SUM(bp.amount) as paid_amount'))
+            ->pluck('paid_amount', 'transaction_id');
+
+        // Distribute each FY's exact TDS proportionally (5%) across all POs in that FY
+        $poFyTds = [];
+        foreach ($commissions->groupBy('fy_key') as $fyKey => $fyRows) {
+            $fyTotalTds = round((float) ($fyTracking[$fyKey]['tds'] ?? 0.0), 2);
+            if ($fyTotalTds <= 0) {
+                continue;
+            }
+
+            $poGroups = $fyRows->groupBy('transaction_id');
+            $poKeys = $poGroups->keys()->values();
+            $lastIdx = $poKeys->count() - 1;
+            $allocatedFyTds = 0.0;
+
+            foreach ($poKeys as $idx => $txId) {
+                if ($idx === $lastIdx) {
+                    $tdsForPoFy = round($fyTotalTds - $allocatedFyTds, 2);
+                } else {
+                    $poFyGross = round((float) $poGroups[$txId]->sum('amount'), 2);
+                    $tdsForPoFy = round($poFyGross * self::TDS_RATE, 2);
+                    $allocatedFyTds = round($allocatedFyTds + $tdsForPoFy, 2);
+                }
+                $poFyTds[$txId] = round(($poFyTds[$txId] ?? 0.0) + $tdsForPoFy, 2);
+            }
+        }
+
+        return $commissions
+            ->groupBy('transaction_id')
+            ->map(function ($rows, $transactionId) use ($pivotAllocated, $legacyAllocated, $poFyTds) {
+                $first = $rows->first();
+                $qty = round((float) $rows->sum('received_qty'), 2);
+                $gross = round((float) $rows->sum('amount'), 2);
+                $tds = round((float) ($poFyTds[$transactionId] ?? 0.0), 2);
+                $net = round(max(0.0, $gross - $tds), 2);
+                $paid = round((float) ($pivotAllocated[$transactionId] ?? 0) + (float) ($legacyAllocated[$transactionId] ?? 0), 2);
+                $due = round(max(0.0, $net - $paid), 2);
+
+                $poDateRaw = $first->po_date ?? $rows->max('date');
+                $poDateObj = Carbon::parse($poDateRaw);
+
+                return (object) [
+                    'transaction_id' => (int) $transactionId,
+                    'ref_no' => $first->ref_no ?: ('PO #' . $transactionId),
+                    'fy_key' => $rows->last()->fy_key,
+                    'po_date' => $poDateObj->format('Y-m-d'),
+                    'po_date_label' => $poDateObj->format('d M Y'),
+                    'latest_date' => $rows->max('date'),
+                    'received_qty' => $qty,
+                    'received_ton' => round($qty / 1000, 3),
+                    'gross_commission' => $gross,
+                    'tds_amount' => $tds,
+                    'net_commission' => $net,
+                    'paid_amount' => $paid,
+                    'due_amount' => $due,
+                ];
+            })
+            ->filter(function ($po) {
+                return $po->due_amount > 0.0;
+            })
+            ->sortByDesc('po_date')
+            ->values();
     }
 }

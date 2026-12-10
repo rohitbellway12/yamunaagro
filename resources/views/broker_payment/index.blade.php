@@ -2,108 +2,263 @@
 @section('title', 'Broker Payment History')
 
 @section('css')
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-    tailwind.config = {
-        prefix: 'tw-',
-        corePlugins: {
-            preflight: false,
-        }
+<style>
+    .bph-wrap {
+        padding: 15px;
     }
-</script>
+    .bph-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .bph-header h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        color: #1e293b;
+    }
+    .bph-header p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #64748b;
+    }
+    .bph-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .bph-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+    .bph-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left-width: 4px;
+        border-radius: 8px;
+        padding: 15px 17px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .bph-kpi-card.is-blue { border-left-color: #3b82f6; }
+    .bph-kpi-card.is-amber { border-left-color: #f59e0b; }
+    .bph-kpi-card.is-green { border-left-color: #10b981; }
+    .bph-kpi-card.is-red { border-left-color: #ef4444; }
+    .bph-kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        margin-bottom: 6px;
+    }
+    .bph-kpi-value {
+        font-size: 21px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .bph-kpi-card.is-blue .bph-kpi-value { color: #2563eb; }
+    .bph-kpi-card.is-amber .bph-kpi-value { color: #d97706; }
+    .bph-kpi-card.is-green .bph-kpi-value { color: #059669; }
+    .bph-kpi-card.is-red .bph-kpi-value { color: #dc2626; }
+    .bph-kpi-sub {
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 4px;
+    }
+    .bph-table-box {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-top: 3px solid #3c8dbc;
+        border-radius: 8px;
+        padding: 18px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    #broker_payment_history_table thead th {
+        background: #1e293b;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        border-bottom: none;
+        padding: 11px 10px;
+        white-space: nowrap;
+    }
+    #broker_payment_history_table tbody td {
+        vertical-align: middle;
+        font-size: 13px;
+        padding: 10px;
+    }
+    #broker_payment_history_table tfoot th {
+        background: #f8fafc;
+        border-top: 2px solid #cbd5e1;
+        font-size: 13px;
+        padding: 11px 10px;
+    }
+    .bph-po-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .bph-po-badges .label {
+        font-size: 11px;
+        padding: 4px 7px;
+    }
+    .bph-empty-box {
+        text-align: center;
+        padding: 40px 20px;
+        color: #64748b;
+    }
+</style>
 @stop
 
 @section('content')
-<div class="tw-p-6 tw-bg-gray-50 tw-min-h-screen">
-    <div class="tw-max-w-6xl tw-mx-auto">
-        <!-- Header -->
-        <div class="tw-flex tw-items-center tw-justify-between tw-mb-8">
-            <div>
-                <h1 class="tw-text-3xl tw-font-bold tw-text-gray-900">Payment History</h1>
-                <p class="tw-text-gray-500 tw-mt-1">Transaction records for <span class="tw-font-semibold tw-text-indigo-600">{{ $broker->name ?? 'Broker' }}</span></p>
-            </div>
-            <div class="tw-flex tw-gap-3">
-                <a href="{{ route('broker-payments.create', ['broker_id' => $broker->id]) }}" class="tw-inline-flex tw-items-center tw-px-5 tw-py-2.5 tw-bg-indigo-600 tw-text-white tw-font-bold tw-rounded-xl tw-shadow-lg tw-shadow-indigo-100 hover:tw-bg-indigo-700 tw-transition-all">
-                    <i class="fa fa-plus tw-mr-2"></i> New Payment
-                </a>
-                <a href="{{ route('broker.index') }}" class="tw-inline-flex tw-items-center tw-px-5 tw-py-2.5 tw-bg-white tw-text-gray-700 tw-font-bold tw-rounded-xl tw-border tw-border-gray-200 hover:tw-bg-gray-50 tw-transition-all tw-shadow-sm">
-                    <i class="fa fa-arrow-left tw-mr-2"></i> Back
-                </a>
-            </div>
+<div class="bph-wrap">
+    <!-- Header -->
+    <div class="bph-header">
+        <div>
+            <h1>Broker Payment History</h1>
+            <p>
+                @if(!empty($broker))
+                    Payments recorded for <strong>{{ $broker->name }}</strong>
+                    @if(!empty($broker->broker_id)) ({{ $broker->broker_id }}) @endif
+                    &bull; Rate: <strong>₹{{ number_format((float) $broker->brokerage_per_ton, 2) }}/Ton</strong>
+                @else
+                    All broker payment transactions
+                @endif
+            </p>
         </div>
+        <div class="bph-actions">
+            @if(!empty($broker))
+                <a href="{{ route('reports.broker_ledger', ['broker_id' => $broker->id]) }}" class="btn btn-primary">
+                    <i class="fa fa-list-alt"></i> View Ledger
+                </a>
+                <a href="{{ route('broker-payments.create', ['broker_id' => $broker->id]) }}" class="btn btn-success">
+                    <i class="fa fa-plus-circle"></i> New Payment
+                </a>
+            @endif
+            <a href="{{ route('broker.index') }}" class="btn btn-default">
+                <i class="fa fa-arrow-left"></i> Back to Brokers
+            </a>
+        </div>
+    </div>
 
-        <!-- History Table Card -->
-        <div class="tw-bg-white tw-rounded-3xl tw-shadow-xl tw-overflow-hidden tw-border tw-border-gray-100">
-            <div class="tw-p-8">
-                <div class="table-responsive">
-                    <table class="table table-hover tw-border-collapse" id="broker_payment_history_table">
-                        <thead>
-                            <tr class="tw-bg-gray-50 tw-border-b tw-border-gray-100">
-                                <th class="tw-px-6 tw-py-4 tw-text-left tw-text-xs tw-font-bold tw-text-gray-500 tw-uppercase tw-tracking-wider">Date</th>
-                                <th class="tw-px-6 tw-py-4 tw-text-left tw-text-xs tw-font-bold tw-text-gray-500 tw-uppercase tw-tracking-wider">Purchase Ref</th>
-                                <th class="tw-px-6 tw-py-4 tw-text-left tw-text-xs tw-font-bold tw-text-gray-500 tw-uppercase tw-tracking-wider">Amount</th>
-                                <th class="tw-px-6 tw-py-4 tw-text-left tw-text-xs tw-font-bold tw-text-gray-500 tw-uppercase tw-tracking-wider">Method</th>
-                                <th class="tw-px-6 tw-py-4 tw-text-left tw-text-xs tw-font-bold tw-text-gray-500 tw-uppercase tw-tracking-wider">Note</th>
-                                <th class="tw-px-6 tw-py-4 tw-text-center tw-text-xs tw-font-bold tw-text-gray-500 tw-uppercase tw-tracking-wider">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="tw-divide-y tw-divide-gray-50">
-                            @forelse($payments as $payment)
-                                <tr class="hover:tw-bg-gray-50/50 tw-transition-colors">
-                                    <td class="tw-px-6 tw-py-4">
-                                        <div class="tw-text-sm tw-font-semibold tw-text-gray-900">{{ @format_datetime($payment->payment_date) }}</div>
-                                    </td>
-                                    <td class="tw-px-6 tw-py-4">
-                                        @if($payment->transaction)
-                                            <span class="tw-inline-flex tw-items-center tw-px-2.5 tw-py-0.5 tw-rounded-full tw-text-xs tw-font-medium tw-bg-indigo-100 tw-text-indigo-800">
-                                                {{ $payment->transaction->ref_no }}
-                                            </span>
-                                        @else
-                                            <span class="tw-text-gray-400 tw-text-xs">Accumulative</span>
-                                        @endif
-                                    </td>
-                                    <td class="tw-px-6 tw-py-4">
-                                        <div class="tw-text-sm tw-font-bold tw-text-gray-900">₹{{ number_format($payment->amount, 2) }}</div>
-                                    </td>
-                                    <td class="tw-px-6 tw-py-4">
-                                        <div class="tw-flex tw-items-center">
-                                            @php
-                                                $icon = 'fa-money-bill-wave';
-                                                if($payment->method == 'card') $icon = 'fa-credit-card';
-                                                if($payment->method == 'bank_transfer') $icon = 'fa-university';
-                                            @endphp
-                                            <i class="fa {{ $icon }} tw-mr-2 tw-text-gray-400 tw-text-xs"></i>
-                                            <span class="tw-text-sm tw-text-gray-600">{{ ucfirst(str_replace('_', ' ', $payment->method)) }}</span>
-                                        </div>
-                                    </td>
-                                    <td class="tw-px-6 tw-py-4">
-                                        <div class="tw-text-sm tw-text-gray-500 tw-max-w-xs tw-truncate" title="{{ $payment->note }}">
-                                            {{ $payment->note ?: '--' }}
-                                        </div>
-                                    </td>
-                                    <td class="tw-px-6 tw-py-4 tw-text-center">
-                                        <button data-href="{{ route('broker-payments.destroy', [$payment->id]) }}" class="tw-p-2 tw-text-rose-500 hover:tw-bg-rose-50 tw-rounded-lg tw-transition-all delete-payment" title="Delete record">
-                                            <i class="fa fa-trash-alt"></i>
-                                        </button>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" class="tw-px-6 tw-py-12 tw-text-center">
-                                        <div class="tw-flex tw-flex-col tw-items-center">
-                                            <div class="tw-p-4 tw-bg-gray-50 tw-rounded-full tw-mb-4">
-                                                <i class="fa fa-folder-open tw-text-4xl tw-text-gray-300"></i>
-                                            </div>
-                                            <p class="tw-text-gray-500 tw-font-medium">No payment history found for this broker.</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+    @if(!empty($broker) && !empty($overall))
+        <!-- Broker Summary Strip -->
+        <div class="bph-kpi-grid">
+            <div class="bph-kpi-card is-blue">
+                <div class="bph-kpi-label"><i class="fa fa-calculator"></i> Gross Commission</div>
+                <div class="bph-kpi-value">₹{{ number_format($overall['total_gross_commission'], 2) }}</div>
+                <div class="bph-kpi-sub">All Final GRNs combined</div>
+            </div>
+            <div class="bph-kpi-card is-amber">
+                <div class="bph-kpi-label"><i class="fa fa-percent"></i> TDS (5% &gt; ₹15k/FY)</div>
+                <div class="bph-kpi-value">₹{{ number_format($overall['total_tds'], 2) }}</div>
+                <div class="bph-kpi-sub">Net Payable: <strong>₹{{ number_format($overall['total_net_commission'], 2) }}</strong></div>
+            </div>
+            <div class="bph-kpi-card is-green">
+                <div class="bph-kpi-label"><i class="fa fa-check-circle"></i> Total Paid</div>
+                <div class="bph-kpi-value">₹{{ number_format($overall['total_paid'], 2) }}</div>
+                <div class="bph-kpi-sub">{{ $payments->count() }} payment record(s)</div>
+            </div>
+            <div class="bph-kpi-card is-red">
+                <div class="bph-kpi-label"><i class="fa fa-exclamation-circle"></i> Remaining Due</div>
+                <div class="bph-kpi-value">₹{{ number_format(max(0, $overall['remaining_due']), 2) }}</div>
+                <div class="bph-kpi-sub">After TDS balance due</div>
             </div>
         </div>
+    @endif
+
+    <!-- History Table Box -->
+    <div class="bph-table-box">
+        @if($payments->isNotEmpty())
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped table-hover" id="broker_payment_history_table" style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            @if(empty($broker))
+                                <th>Broker</th>
+                            @endif
+                            <th>Purchase Ref</th>
+                            <th class="text-right">Amount</th>
+                            <th>Method</th>
+                            <th>Note</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($payments as $payment)
+                            <tr>
+                                <td><strong>{{ @format_datetime($payment->payment_date) }}</strong></td>
+                                @if(empty($broker))
+                                    <td>{{ $payment->broker->name ?? '--' }}</td>
+                                @endif
+                                <td>
+                                    @if($payment->transactions->isNotEmpty())
+                                        <div class="bph-po-badges">
+                                            @foreach($payment->transactions as $linkedTx)
+                                                <span class="label label-primary" title="Allocated: ₹{{ number_format((float) ($linkedTx->pivot->allocated_amount ?? 0), 2) }}">
+                                                    {{ $linkedTx->ref_no }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @elseif($payment->transaction)
+                                        <span class="label label-primary">{{ $payment->transaction->ref_no }}</span>
+                                    @else
+                                        <span class="label label-default">Accumulative</span>
+                                    @endif
+                                </td>
+                                <td class="text-right">
+                                    <strong class="text-success">₹{{ number_format($payment->amount, 2) }}</strong>
+                                </td>
+                                <td>
+                                    @php
+                                        $icon = 'fa-money';
+                                        if($payment->method == 'card') $icon = 'fa-credit-card';
+                                        if($payment->method == 'bank_transfer') $icon = 'fa-university';
+                                        if($payment->method == 'cheque') $icon = 'fa-file-text-o';
+                                    @endphp
+                                    <i class="fa {{ $icon }} text-muted"></i>
+                                    {{ ucfirst(str_replace('_', ' ', $payment->method)) }}
+                                </td>
+                                <td>{{ $payment->note ?: '--' }}</td>
+                                <td class="text-center">
+                                    <button data-href="{{ route('broker-payments.destroy', [$payment->id]) }}"
+                                        class="btn btn-xs btn-danger delete-payment"
+                                        title="Delete payment">
+                                        <i class="fa fa-trash"></i> Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="{{ empty($broker) ? 3 : 2 }}" class="text-right">Total Paid:</th>
+                            <th class="text-right text-success">₹{{ number_format($payments->sum('amount'), 2) }}</th>
+                            <th colspan="3"></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        @else
+            <div class="bph-empty-box">
+                <i class="fa fa-folder-open fa-3x text-muted" style="margin-bottom: 12px;"></i>
+                <h4 style="margin-top:0; font-weight:700; color:#334155;">No Payment History Found</h4>
+                <p style="margin-bottom: 16px;">No broker payments have been recorded yet{{ !empty($broker) ? ' for ' . $broker->name : '' }}.</p>
+                @if(!empty($broker))
+                    <a href="{{ route('broker-payments.create', ['broker_id' => $broker->id]) }}" class="btn btn-success">
+                        <i class="fa fa-plus-circle"></i> Record First Payment
+                    </a>
+                @endif
+            </div>
+        @endif
     </div>
 </div>
 @endsection
@@ -111,28 +266,33 @@
 @section('javascript')
 <script>
     $(document).ready(function() {
+        @if($payments->isNotEmpty())
         $('#broker_payment_history_table').DataTable({
             dom: 'Bfrtip',
             buttons: ['copy', 'csv', 'excel', 'pdf', 'print'],
             pageLength: 25,
             order: [[0, 'desc']]
         });
+        @endif
 
         $(document).on('click', '.delete-payment', function(e) {
             e.preventDefault();
             var url = $(this).data('href');
             swal({
                 title: 'Delete this payment?',
-                text: "This action cannot be undone and will affect account balances.",
+                text: "This action cannot be undone and will affect broker balances.",
                 icon: 'warning',
                 buttons: true,
                 dangerMode: true,
             }).then(willDelete => {
                 if (willDelete) {
                     $.ajax({
-                        method: 'delete',
+                        method: 'DELETE',
                         url: url,
                         dataType: 'json',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                        },
                         success: function(result) {
                             if (result.success === true) {
                                 toastr.success(result.msg);
@@ -141,6 +301,9 @@
                                 toastr.error(result.msg);
                             }
                         },
+                        error: function() {
+                            toastr.error('Failed to delete payment.');
+                        }
                     });
                 }
             });

@@ -23,6 +23,13 @@ class BrokerPayment extends Model
         return $this->belongsTo(\App\Transaction::class, 'transaction_id');
     }
 
+    public function transactions()
+    {
+        return $this->belongsToMany(\App\Transaction::class, 'broker_payment_transactions', 'broker_payment_id', 'transaction_id')
+            ->withPivot('allocated_amount')
+            ->withTimestamps();
+    }
+
     public function creator()
     {
         return $this->belongsTo(\App\User::class, 'created_by');
