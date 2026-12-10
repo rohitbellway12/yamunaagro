@@ -711,15 +711,18 @@
 			$('select#location_id').change(function() {
 				set_payment_type_dropdown();
 			});
-			$('#select_type').on('change', function() {
-        var selectedType = $(this).val(); // Get the selected type
-        console.log(selectedType)
-        if (selectedType === 'broker') {
-            $('#broker_select_section').show(); // Show broker select dropdown
-        } else {
-            $('#broker_select_section').hide(); // Hide broker select dropdown
-        }
-    });
+			function togglePurchaseBrokerSection() {
+				var selectedType = $('#select_type').val();
+				if (selectedType === 'broker') {
+					$('#broker_select_section').show();
+					$('#broker_id').prop('disabled', false).prop('required', true);
+				} else {
+					$('#broker_select_section').hide();
+					$('#broker_id').prop('required', false).prop('disabled', true).val(null).trigger('change');
+				}
+			}
+			togglePurchaseBrokerSection();
+			$('#select_type').on('change', togglePurchaseBrokerSection);
 
 	$('#quality_check').on('ifChecked', function() {
         $('#quality_description').show();

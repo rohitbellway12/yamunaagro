@@ -865,10 +865,12 @@ class PurchaseController extends Controller
             // Prepare purchase lines
             $purchases = $request->input('purchases', []);
 
-            // Calculate broker commission
+            // Calculate broker commission only when sub_type is 'broker'
             $transaction_data['broker_commission_amount'] = 0;
-            if (!empty($transaction_data['broker_id'])) {
-                $broker = \App\Broker::find($transaction_data['broker_id']);
+            if (($transaction_data['sub_type'] ?? null) !== 'broker') {
+                $transaction_data['broker_id'] = null;
+            } elseif (!empty($transaction_data['broker_id'])) {
+                $broker = \App\Broker::where('business_id', $business_id)->find($transaction_data['broker_id']);
                 if ($broker && $broker->brokerage_per_ton > 0) {
                     $total_received_qty = 0;
                     if (!empty($purchases)) {
@@ -877,6 +879,21 @@ class PurchaseController extends Controller
                         }
                     }
                     $transaction_data['broker_commission_amount'] = ($total_received_qty / 1000) * $broker->brokerage_per_ton;
+                }
+            }
+
+            // Server-side duplicate ref_no check for same supplier
+            if (!empty($transaction_data['ref_no'])) {
+                $dupRef = Transaction::where('business_id', $business_id)
+                    ->where('contact_id', $transaction_data['contact_id'])
+                    ->where('ref_no', trim((string) $transaction_data['ref_no']))
+                    ->exists();
+                if ($dupRef) {
+                    DB::rollBack();
+                    return redirect()->back()->withInput()->with('status', [
+                        'success' => 0,
+                        'msg' => __('lang_v1.ref_no_already_exists'),
+                    ]);
                 }
             }
 
@@ -998,8 +1015,15 @@ class PurchaseController extends Controller
 
         $statuses = $this->productUtil->orderStatuses();
 
+        $total_ordered_qty = (float) $purchase->purchase_lines->sum('quantity');
+        $total_final_grn_qty = (float) DB::table('g_r_n_s')
+            ->where('purchase_id', $purchase->id)
+            ->where('is_draft', 0)
+            ->sum('received_quantity');
+        $remaining_grn_qty = max(0, $total_ordered_qty - $total_final_grn_qty);
+
         return view('purchase.show')
-            ->with(compact('taxes', 'purchase', 'payment_methods', 'purchase_taxes', 'activities', 'statuses', 'purchase_order_nos', 'purchase_order_dates'));
+            ->with(compact('taxes', 'purchase', 'payment_methods', 'purchase_taxes', 'activities', 'statuses', 'purchase_order_nos', 'purchase_order_dates', 'remaining_grn_qty'));
     }
 
     /**
@@ -1141,11 +1165,23 @@ class PurchaseController extends Controller
         }
 
         try {
+            $request->validate([
+                'contact_id' => 'required',
+                'transaction_date' => 'required',
+                'final_total' => 'required',
+            ]);
+
             $transaction = Transaction::findOrFail($id);
 
             // Validate document size
             $request->validate([
                 'document' => 'file|max:' . (config('constants.document_size_limit') / 1000),
+            ]);
+
+            $request->validate([
+                'contact_id' => 'required',
+                'transaction_date' => 'required',
+                'final_total' => 'required',
             ]);
 
             $transaction = Transaction::findOrFail($id);
@@ -1228,10 +1264,12 @@ class PurchaseController extends Controller
             DB::beginTransaction();
 
             // update transaction
-            // Calculate broker commission
+            // Calculate broker commission only when sub_type is 'broker'
             $update_data['broker_commission_amount'] = 0;
-            if (!empty($update_data['broker_id'])) {
-                $broker = \App\Broker::find($update_data['broker_id']);
+            if (($update_data['sub_type'] ?? null) !== 'broker') {
+                $update_data['broker_id'] = null;
+            } elseif (!empty($update_data['broker_id'])) {
+                $broker = \App\Broker::where('business_id', $business_id)->find($update_data['broker_id']);
                 if ($broker && $broker->brokerage_per_ton > 0) {
                     $total_received_qty = 0;
                     $purchases_input = $request->input('purchases');
@@ -1334,11 +1372,37 @@ class PurchaseController extends Controller
 
                 $delete_purchase_lines = $transaction->purchase_lines;
                 DB::beginTransaction();
-                // shiv modificatiion
-                //  GRN::where('ref_no',$transaction->ref_no)->delete();
-                //  Rebate::where('purchase_line_id',$purchase_line->id)->delete();
-                // ✅ GRN table se data delete karein ref_no ke basis pe
-                GRN::where('ref_no', $transaction->ref_no)->delete();
+
+                // Revert stock added by Final GRNs for this purchase_id, and delete GRNs & lines
+                $finalGrns = GRN::with('lines')
+                    ->where('purchase_id', $transaction->id)
+                    ->where('is_draft', 0)
+                    ->get();
+
+                if ($finalGrns->isNotEmpty()) {
+                    foreach ($finalGrns as $finalGrn) {
+                        $lineWeights = [];
+                        foreach ($finalGrn->lines as $grnLine) {
+                            if ((float) $grnLine->received_weight > 0) {
+                                $lineWeights[(int) $grnLine->purchase_line_id] = (float) $grnLine->received_weight;
+                            }
+                        }
+                        if (empty($lineWeights) && $delete_purchase_lines->count() === 1 && (float) $finalGrn->received_quantity > 0) {
+                            $lineWeights[(int) $delete_purchase_lines->first()->id] = (float) $finalGrn->received_quantity;
+                        }
+
+                        foreach ($delete_purchase_lines as $purchase_line) {
+                            $qtyToRevert = $lineWeights[$purchase_line->id] ?? 0;
+                            if ($qtyToRevert > 0) {
+                                \App\VariationLocationDetails::where('product_id', $purchase_line->product_id)
+                                    ->decrement('qty_available', $qtyToRevert);
+                            }
+                        }
+                    }
+                }
+
+                \App\GrnLine::where('purchase_id', $transaction->id)->delete();
+                GRN::where('purchase_id', $transaction->id)->delete();
 
                 // ✅ Purchase Lines se related Rebate table ka data delete karein
                 foreach ($delete_purchase_lines as $purchase_line) {
@@ -1359,12 +1423,15 @@ class PurchaseController extends Controller
                     $delete_purchase_line_ids = [];
                     foreach ($delete_purchase_lines as $purchase_line) {
                         $delete_purchase_line_ids[] = $purchase_line->id;
-                        $this->productUtil->decreaseProductQuantity(
-                            $purchase_line->product_id,
-                            $purchase_line->variation_id,
-                            $transaction->location_id,
-                            $purchase_line->quantity
-                        );
+                        // Only decrease purchase_line quantity if stock was not already managed via Final GRNs
+                        if ($finalGrns->isEmpty()) {
+                            $this->productUtil->decreaseProductQuantity(
+                                $purchase_line->product_id,
+                                $purchase_line->variation_id,
+                                $transaction->location_id,
+                                $purchase_line->quantity
+                            );
+                        }
                     }
                     PurchaseLine::where('transaction_id', $transaction->id)
                         ->whereIn('id', $delete_purchase_line_ids)
@@ -1463,13 +1530,16 @@ class PurchaseController extends Controller
                 return response()->json([]);
             }
 
-            // Perform a query to search for brokers by name or broker_id
-            $brokers = Broker::where(function ($query) use ($term) {
-                $query
-                    ->where('name', 'like', '%' . $term . '%')
-                    ->orWhere('broker_id', 'like', '%' . $term . '%');
-            })
-                ->select('id', 'name', 'mobile_number', 'city', 'email', 'broker_id')  // Select specific columns
+            $business_id = request()->session()->get('user.business_id');
+
+            // Perform a query to search for brokers by name or broker_id within this business
+            $brokers = Broker::where('business_id', $business_id)
+                ->where(function ($query) use ($term) {
+                    $query
+                        ->where('name', 'like', '%' . $term . '%')
+                        ->orWhere('broker_id', 'like', '%' . $term . '%');
+                })
+                ->select('id', 'name', 'mobile_number', 'city', 'email', 'broker_id')
                 ->get();
 
             // Return the results as a JSON response

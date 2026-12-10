@@ -118,23 +118,30 @@
                     <tr>
                         <th>Product</th>
                         <th>Ordered Quantity</th>
+                        <th>Remaining Quantity</th>
                         <th>Received Quantity</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($purchase->purchase_lines as $line)
-                        <tr class="product-item" data-ordered-quantity="{{ $line->quantity }}">
+                        @php
+                            $alreadyReceived = (float) ($line_received_quantities[$line->id] ?? 0);
+                            $lineRemaining = max(0, (float) $line->quantity - $alreadyReceived);
+                        @endphp
+                        <tr class="product-item" data-ordered-quantity="{{ $line->quantity }}" data-remaining-quantity="{{ $lineRemaining }}">
                             <td>{{ $line->product->name ?? 'N/A' }}</td>
                             <td>{{ $line->quantity }}</td>
+                            <td><strong>{{ $lineRemaining }}</strong></td>
                             <td>
                                 <input type="number"
                                     step="0.0001"
                                     min="0"
-                                    max="{{ $line->quantity }}"
+                                    max="{{ $lineRemaining }}"
                                     name="line_received_quantity[{{ $line->id }}]"
                                     class="form-control grn-line-received"
-                                    data-max="{{ $line->quantity }}"
-                                    placeholder="Enter quantity">
+                                    data-max="{{ $lineRemaining }}"
+                                    placeholder="{{ $lineRemaining > 0 ? 'Enter quantity (max ' . $lineRemaining . ')' : 'Completed' }}"
+                                    {{ $lineRemaining <= 0 ? 'readonly' : '' }}>
                             </td>
                         </tr>
                     @endforeach
@@ -201,106 +208,125 @@
     <div id="purchase-details-container" class="m-3 hide"></div>
     
     <script>
-        // Save as Draft button toggles draft flags then submits the same form
-        $(document).on('click', '#partialDraftBtn', function(){
-            $('#partial_is_draft').val('1');
-            $('#partial_draft_status').val('waiting_for_approval');
-            submitForm(false); // false means no validation required for draft
-        });
+        (function() {
+            var isPartialGrnSubmitting = false;
 
-        // Submit button with validation
-        $(document).on('click', '#partialSubmitBtn', function(){
-            $('#partial_is_draft').val('0');
-            $('#partial_draft_status').val('');
-            submitForm(true); // true means validation required for submit
-        });
+            // Bind directly (and clear previous handlers) so reopening modal never triggers duplicate submits
+            $('#partialDraftBtn').off('click').on('click', function() {
+                if (isPartialGrnSubmitting) return;
+                $('#partial_is_draft').val('1');
+                $('#partial_draft_status').val('waiting_for_approval');
+                submitForm(false);
+            });
 
-        function submitForm(requireValidation) {
-            // Clear previous error styling
-            $('#received_quantity').removeClass('is-invalid');
-            $('.invalid-feedback').remove();
-            
-            // Validation for Submit (not for Draft)
-            if (requireValidation) {
-            updateReceivedQuantityTotal();
-            let receivedQuantity = $('#received_quantity').val().trim();
-                
-                if (!receivedQuantity) {
-                    $('#received_quantity').addClass('is-invalid');
-                    $('#received_quantity').after('<div class="invalid-feedback">Received quantity is required.</div>');
-                    toastr.error('Received quantity is required.');
-                    return;
-                }
-                
-                if (isNaN(receivedQuantity) || parseFloat(receivedQuantity) <= 0) {
-                    $('#received_quantity').addClass('is-invalid');
-                    $('#received_quantity').after('<div class="invalid-feedback">Please enter a valid positive number.</div>');
-                    toastr.error('Please enter a valid positive number for received quantity.');
-                    return;
-                }
+            $('#partialSubmitBtn').off('click').on('click', function() {
+                if (isPartialGrnSubmitting) return;
+                $('#partial_is_draft').val('0');
+                $('#partial_draft_status').val('');
+                submitForm(true);
+            });
+
+            function setPartialGrnButtonsDisabled(disabled) {
+                $('#partialSubmitBtn, #partialDraftBtn').prop('disabled', disabled);
             }
 
-            if (requireValidation) {
-                let isValid = true;
-                $('.grn-line-received').each(function() {
-                    let enteredQuantity = parseFloat($(this).val()) || 0;
-                    let orderedQuantity = parseFloat($(this).data('max')) || 0;
+            function submitForm(requireValidation) {
+                if (isPartialGrnSubmitting) return;
 
-                    if (enteredQuantity > orderedQuantity) {
-                        toastr.error('Product received quantity cannot be greater than ordered quantity: ' + orderedQuantity);
-                        isValid = false;
+                // Clear previous error styling
+                $('#received_quantity').removeClass('is-invalid');
+                $('.invalid-feedback').remove();
+
+                updateReceivedQuantityTotal();
+
+                // Validation for Submit (not for Draft)
+                if (requireValidation) {
+                    let receivedQuantity = $('#received_quantity').val().trim();
+
+                    if (!receivedQuantity) {
+                        $('#received_quantity').addClass('is-invalid');
+                        $('#received_quantity').after('<div class="invalid-feedback">Received quantity is required.</div>');
+                        toastr.error('Received quantity is required.');
+                        return;
+                    }
+
+                    if (isNaN(receivedQuantity) || parseFloat(receivedQuantity) <= 0) {
+                        $('#received_quantity').addClass('is-invalid');
+                        $('#received_quantity').after('<div class="invalid-feedback">Please enter a valid positive number.</div>');
+                        toastr.error('Please enter a valid positive number for received quantity.');
+                        return;
+                    }
+
+                    let isValid = true;
+                    $('#partialgrnForm .grn-line-received').each(function() {
+                        let enteredQuantity = parseFloat($(this).val()) || 0;
+                        let maxQuantity = parseFloat($(this).data('max')) || 0;
+
+                        if (enteredQuantity > maxQuantity + 0.0001) {
+                            toastr.error('Product received quantity cannot be greater than remaining quantity: ' + maxQuantity);
+                            isValid = false;
+                        }
+                    });
+
+                    if (!isValid) return;
+                }
+
+                isPartialGrnSubmitting = true;
+                setPartialGrnButtonsDisabled(true);
+
+                var formData = $('#partialgrnForm').serialize();
+
+                $.ajax({
+                    url: $('#partialgrnForm').attr('action'),
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: formData,
+                    success: function(response) {
+                        if (response.success == true) {
+                            toastr.success(response.msg);
+                            window.location.href = $('#partial_is_draft').val() === '1'
+                                ? "{{ route('grn.drafts') }}"
+                                : "{{ route('grn_list') }}";
+                        } else {
+                            isPartialGrnSubmitting = false;
+                            setPartialGrnButtonsDisabled(false);
+                            toastr.error(response.msg);
+                        }
+                    },
+                    error: function(xhr) {
+                        isPartialGrnSubmitting = false;
+                        setPartialGrnButtonsDisabled(false);
+                        if (xhr.status === 422 && xhr.responseJSON) {
+                            toastr.error(xhr.responseJSON.msg || xhr.responseJSON.message || 'Validation failed.');
+                            return;
+                        }
+                        console.log(xhr);
+                        toastr.error((xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'An error occurred while adding the GRN.');
                     }
                 });
-
-                if (!isValid) return;
             }
 
-            var formData = $('#partialgrnForm').serialize();
-             
-            $.ajax({
-                url: $('#partialgrnForm').attr('action'),
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                data: formData,
-                success: function(response) {
-                    if (response.success == true) {
-                        toastr.success(response.msg);
-                        window.location.href = '/purchases/grn'
-                    } else {
-                        toastr.error(response.msg);
-                    }
-                },
-                error: function(xhr) {
-                    if(xhr.status === 422){
-                        toastr.error(xhr.responseJSON.message)
-                    }
-                    console.log(xhr)
-                    toastr.error('An error occurred while adding the GRN.');
-                }
+            function updateReceivedQuantityTotal() {
+                let total = 0;
+                $('#partialgrnForm .grn-line-received').each(function() {
+                    total += parseFloat($(this).val()) || 0;
+                });
+                $('#partialgrnForm #received_quantity').val(total ? parseFloat(total.toFixed(4)) : '');
+            }
+
+            $('#partialgrnForm .grn-line-received').off('input').on('input', function() {
+                updateReceivedQuantityTotal();
+                $(this).removeClass('is-invalid');
+                $(this).next('.invalid-feedback').remove();
             });
-        }
 
-        // Remove validation styling when user starts typing
-        function updateReceivedQuantityTotal() {
-            let total = 0;
-            $('.grn-line-received').each(function() {
-                total += parseFloat($(this).val()) || 0;
+            $('#partialgrnForm #gross_weight, #partialgrnForm #tare_weight').off('input').on('input', function () {
+                let grossWeight = parseFloat($('#partialgrnForm #gross_weight').val()) || 0;
+                let tareWeight = parseFloat($('#partialgrnForm #tare_weight').val()) || 0;
+                let netWeight = grossWeight - tareWeight;
+                $('#partialgrnForm #net_weight').val(parseFloat(netWeight.toFixed(2)));
             });
-            $('#received_quantity').val(total ? parseFloat(total.toFixed(4)) : '');
-        }
-
-        $(document).on('input', '.grn-line-received', function() {
-            updateReceivedQuantityTotal();
-            $(this).removeClass('is-invalid');
-            $(this).next('.invalid-feedback').remove();
-        });
-
-        $(document).on('input', '#gross_weight, #tare_weight', function () {
-            let grossWeight = parseFloat($('#gross_weight').val()) || 0;
-            let tareWeight = parseFloat($('#tare_weight').val()) || 0;
-            let netWeight = grossWeight - tareWeight;
-            $('#net_weight').val(parseFloat(netWeight.toFixed(2)));
-        });
+        })();
     </script>
 </body>
 </html>

@@ -249,7 +249,7 @@
                 var selectedText = $('#purchase_select option:selected').text();
                 $('#ref_no').val(selectedText);
                 $.ajax({
-                    url: `/purchases/getPurchasedetails/${purchaseId}`,
+                    url: `{{ url('/purchases/getPurchasedetails') }}/${purchaseId}`,
                     method: 'GET',
                     success: function(response) {
                         // Inject the returned HTML into the container
@@ -281,8 +281,12 @@
             $('#is_draft').val('0');
         });
 
+        var isGrnSubmitting = false;
+
         $('#grnForm').on('submit', function(e) {
             e.preventDefault(); // Prevent the form from submitting normally
+            if (isGrnSubmitting) return;
+
             updateReceivedQuantityTotal();
 
             // Get the received quantity value
@@ -294,8 +298,8 @@
                 let enteredQuantity = parseFloat($(this).val()) || 0;
                 let orderedQuantity = parseFloat($(this).data('max')) || 0;
 
-                if (enteredQuantity > orderedQuantity) {
-                    toastr.error('Product received quantity cannot be greater than ordered quantity: ' + orderedQuantity);
+                if (enteredQuantity > orderedQuantity + 0.0001) {
+                    toastr.error('Product received quantity cannot be greater than remaining quantity: ' + orderedQuantity);
                     isValid = false;
                 }
             });
@@ -307,6 +311,9 @@
 
             // Exit if validation fails
             if (!isValid) return;
+
+            isGrnSubmitting = true;
+            $('#submitBtn, #draftBtn').prop('disabled', true);
 
             // Collect the Paid by Cash field data if it's visible
             let freight_amount = '';
@@ -341,15 +348,20 @@
                             window.location.href = "{{ route('grn_list') }}";
                         }
                     } else {
+                        isGrnSubmitting = false;
+                        $('#submitBtn, #draftBtn').prop('disabled', false);
                         toastr.error(response.msg); // Show error message with Toastr
                     }
                 },
                 error: function(xhr) {
-                    if (xhr.status === 422) {
-                        toastr.error(xhr.responseJSON.message)
+                    isGrnSubmitting = false;
+                    $('#submitBtn, #draftBtn').prop('disabled', false);
+                    if (xhr.status === 422 && xhr.responseJSON) {
+                        toastr.error(xhr.responseJSON.msg || xhr.responseJSON.message || 'Validation failed.');
+                        return;
                     }
-                    console.log(xhr)
-                    toastr.error('An error occurred while adding the GRN.');
+                    console.log(xhr);
+                    toastr.error((xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'An error occurred while adding the GRN.');
                 }
             });
         });

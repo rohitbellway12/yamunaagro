@@ -620,12 +620,13 @@
     $(document).ready( function(){
         
 function toggleBrokerSection() {
-        var selectedType = $('#select_type').val(); // Get the selected type
-        console.log(selectedType);
+        var selectedType = $('#select_type').val();
         if (selectedType === 'broker') {
-            $('#broker_select_section').show(); // Show broker select dropdown
+            $('#broker_select_section').show();
+            $('#broker_id').prop('disabled', false).prop('required', true);
         } else {
-            $('#broker_select_section').hide(); // Hide broker select dropdown
+            $('#broker_select_section').hide();
+            $('#broker_id').prop('required', false).prop('disabled', true).val(null).trigger('change');
         }
     }
 

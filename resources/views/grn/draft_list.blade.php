@@ -1636,7 +1636,7 @@
     function openEditModal(grnId) {
         // Fetch GRN data and populate the form
         $.ajax({
-            url: `/purchases/grn/edit/${grnId}`,
+            url: `{{ url('/purchases/grn/edit') }}/${grnId}`,
             method: 'GET',
             success: function(response) {
                 if (response.success) {
@@ -1690,8 +1690,10 @@
                         getEditPurchaseDetail(grn.purchase_id);
                     }
 
-                    // Set form action
-                    $('#editGrnForm').attr('action', `/purchases/grn/update/${grnId}`);
+                    // Set form action & reset convert flag
+                    $('#editGrnForm').find('input[name="convert_to_grn"]').remove();
+                    $('#editGrnForm button[type="submit"], #convertToGrnBtn').prop('disabled', false);
+                    $('#editGrnForm').attr('action', `{{ url('/purchases/grn/update') }}/${grnId}`);
 
                     // Show modal
                     $('#editGrnModal').show();
@@ -1718,7 +1720,7 @@
             $('#edit_ref_no').val(refNo);
 
             $.ajax({
-                url: `/purchases/getPurchasedetails/${purchaseId}`,
+                url: `{{ url('/purchases/getPurchasedetails') }}/${purchaseId}`,
                 method: 'GET',
                 success: function(response) {
                     $('#edit_purchase_details_container').html(response);
@@ -1796,10 +1798,15 @@
             }, 200);
         });
 
+        var isEditGrnSubmitting = false;
+
         $('#editGrnForm').on('submit', function(e) {
             e.preventDefault();
+            if (isEditGrnSubmitting) return;
 
             updateEditReceivedQuantityTotal();
+            isEditGrnSubmitting = true;
+            $('#editGrnForm button[type="submit"], #convertToGrnBtn').prop('disabled', true);
 
             let formData = $(this).serialize();
 
@@ -1815,10 +1822,14 @@
                             location.reload();
                         }, 1000);
                     } else {
+                        isEditGrnSubmitting = false;
+                        $('#editGrnForm button[type="submit"], #convertToGrnBtn').prop('disabled', false);
                         toastr.error(response.msg || 'Failed to update GRN');
                     }
                 },
                 error: function(xhr) {
+                    isEditGrnSubmitting = false;
+                    $('#editGrnForm button[type="submit"], #convertToGrnBtn').prop('disabled', false);
                     let errorMsg = 'An error occurred while updating the GRN';
                     if (xhr.responseJSON && xhr.responseJSON.msg) {
                         errorMsg = xhr.responseJSON.msg;

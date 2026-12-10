@@ -5145,10 +5145,10 @@ class TransactionUtil extends Util
             ->leftJoin('units', 'products.unit_id', '=', 'units.id')
             ->leftJoin('users as u', 'transactions.created_by', '=', 'u.id')
             ->leftJoin(
-                DB::raw('(SELECT ref_no, SUM(received_quantity) as received_quantity FROM g_r_n_s GROUP BY ref_no) as g_r_n_s'),
-                'g_r_n_s.ref_no',
+                DB::raw('(SELECT purchase_id, SUM(received_quantity) as received_quantity FROM g_r_n_s WHERE is_draft = 0 GROUP BY purchase_id) as g_r_n_s'),
+                'g_r_n_s.purchase_id',
                 '=',
-                'transactions.ref_no'
+                'transactions.id'
             )
             ->leftjoin('brokers', 'transactions.broker_id', '=', 'brokers.id')
             ->where('transactions.business_id', $business_id)

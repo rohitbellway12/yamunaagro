@@ -17,7 +17,11 @@
       </div>
   </div>
     <div class="modal-footer">
+      @if(($remaining_grn_qty ?? 1) > 0.0001)
       <button type="button" class="tw-dw-btn tw-dw-btn-neutral tw-text-white no-print" onclick="openModal({{$purchase->id}});" style="background: green;">Convert To GRN</button>
+      @else
+      <span class="label label-success no-print" style="padding: 8px 12px; font-size: 12px; margin-right: 6px;">GRN Completed (100% Received)</span>
+      @endif
       
       @can('purchase.show_print_option')
       <button type="button" class="tw-dw-btn tw-dw-btn-primary tw-text-white no-print" aria-label="Print" 
@@ -40,7 +44,7 @@
 
   function openModal(grnId) {
             $.ajax({
-                url: `/purchases/grn/create_partial_grn/${grnId}`,
+                url: `{{ url('/purchases/grn/create_partial_grn') }}/${grnId}`,
                 method: 'GET',
                 success: function(response) {
                     $('#custommodalBody').html(response); // Load the GRN view into the modal

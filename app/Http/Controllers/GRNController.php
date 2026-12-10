@@ -84,6 +84,11 @@ class GRNController extends Controller
 
     private function addStockForGrnLines($transaction, array $lineWeights)
     {
+        $this->adjustStockForGrnLines($transaction, $lineWeights, 1);
+    }
+
+    private function adjustStockForGrnLines($transaction, array $lineWeights, int $direction = 1)
+    {
         foreach ($transaction->purchase_lines as $purchaseLine) {
             $quantity = $lineWeights[$purchaseLine->id] ?? 0;
 
@@ -94,9 +99,82 @@ class GRNController extends Controller
             $variationDetails = VariationLocationDetails::where('product_id', $purchaseLine->product_id)->get();
 
             foreach ($variationDetails as $variationDetail) {
-                $variationDetail->qty_available += $quantity;
+                $variationDetail->qty_available += ($direction * $quantity);
                 $variationDetail->save();
             }
+        }
+    }
+
+    /**
+     * Sum already-received quantities per purchase_line_id from Final GRNs (is_draft = 0).
+     */
+    private function getFinalGrnReceivedByLine(Transaction $transaction, ?int $excludeGrnId = null): array
+    {
+        $lineQuery = DB::table('grn_lines')
+            ->join('g_r_n_s', 'g_r_n_s.id', '=', 'grn_lines.grn_id')
+            ->where('grn_lines.purchase_id', $transaction->id)
+            ->where('g_r_n_s.is_draft', 0);
+
+        if ($excludeGrnId) {
+            $lineQuery->where('g_r_n_s.id', '!=', $excludeGrnId);
+        }
+
+        $receivedByLine = $lineQuery
+            ->select('grn_lines.purchase_line_id', DB::raw('SUM(grn_lines.received_weight) as total_weight'))
+            ->groupBy('grn_lines.purchase_line_id')
+            ->pluck('total_weight', 'purchase_line_id')
+            ->map(fn ($v) => (float) $v)
+            ->toArray();
+
+        // Fallback for legacy single-line POs that have Final GRNs without grn_lines rows
+        if ($transaction->purchase_lines->count() === 1) {
+            $legacySumQuery = DB::table('g_r_n_s')
+                ->where('purchase_id', $transaction->id)
+                ->where('is_draft', 0)
+                ->whereNotExists(function ($q) {
+                    $q->select(DB::raw(1))
+                        ->from('grn_lines')
+                        ->whereColumn('grn_lines.grn_id', 'g_r_n_s.id');
+                });
+
+            if ($excludeGrnId) {
+                $legacySumQuery->where('g_r_n_s.id', '!=', $excludeGrnId);
+            }
+
+            $legacyQty = (float) $legacySumQuery->sum('received_quantity');
+            if ($legacyQty > 0) {
+                $firstLineId = (int) $transaction->purchase_lines->first()->id;
+                $receivedByLine[$firstLineId] = ($receivedByLine[$firstLineId] ?? 0.0) + $legacyQty;
+            }
+        }
+
+        return $receivedByLine;
+    }
+
+    /**
+     * Sync purchase transaction status when Final GRNs fully receive the ordered quantity.
+     */
+    private function syncPurchaseStatusFromGrns(Transaction $transaction): void
+    {
+        $transaction->loadMissing('purchase_lines');
+        $totalOrdered = (float) $transaction->purchase_lines->sum('quantity');
+        if ($totalOrdered <= 0) {
+            return;
+        }
+
+        $totalFinalReceived = (float) DB::table('g_r_n_s')
+            ->where('purchase_id', $transaction->id)
+            ->where('is_draft', 0)
+            ->sum('received_quantity');
+
+        if ($totalFinalReceived >= ($totalOrdered - 0.0001)) {
+            if ($transaction->status !== 'received') {
+                $transaction->status = 'received';
+                $transaction->save();
+            }
+        } elseif ($transaction->status === 'received' && $totalFinalReceived > 0) {
+            $transaction->status = 'ordered';
+            $transaction->save();
         }
     }
     
@@ -325,10 +403,38 @@ class GRNController extends Controller
     
     public function deleteGRN($id){
         try {
-            $entry = GRN::findOrFail($id); 
-            $entry->lines()->delete();
-            $entry->delete(); 
-            
+            DB::transaction(function () use ($id) {
+                $entry = GRN::with('lines')->findOrFail($id);
+                $purchase = null;
+
+                if (!empty($entry->purchase_id)) {
+                    $purchase = Transaction::with('purchase_lines')->find($entry->purchase_id);
+                }
+
+                // If deleting a Final GRN, revert the stock it added
+                if (!$entry->is_draft && $purchase) {
+                    $lineWeights = [];
+                    foreach ($entry->lines as $grnLine) {
+                        if ((float) $grnLine->received_weight > 0) {
+                            $lineWeights[(int) $grnLine->purchase_line_id] = (float) $grnLine->received_weight;
+                        }
+                    }
+                    if (empty($lineWeights) && $purchase->purchase_lines->count() === 1 && (float) $entry->received_quantity > 0) {
+                        $lineWeights[(int) $purchase->purchase_lines->first()->id] = (float) $entry->received_quantity;
+                    }
+                    if (!empty($lineWeights)) {
+                        $this->adjustStockForGrnLines($purchase, $lineWeights, -1);
+                    }
+                }
+
+                $entry->lines()->delete();
+                $entry->delete();
+
+                if ($purchase) {
+                    $this->syncPurchaseStatusFromGrns($purchase);
+                }
+            });
+
             return response()->json(['success' => true, 'message' => 'Entry deleted successfully.']);
         } catch (\Exception $e) {
             \Log::error('Delete GRN error: ' . $e->getMessage());
@@ -387,6 +493,7 @@ class GRNController extends Controller
             ->leftJoin('users as u', 'transactions.created_by', '=', 'u.id')
             ->where('transactions.business_id', $business_id)
             ->where('transactions.type', 'purchase')
+            ->whereRaw('COALESCE((SELECT SUM(g.received_quantity) FROM g_r_n_s g WHERE g.purchase_id = transactions.id AND g.is_draft = 0), 0) < COALESCE((SELECT SUM(pl.quantity) FROM purchase_lines pl WHERE pl.transaction_id = transactions.id), 0) - 0.0001')
             ->select(
                 'transactions.id',
                 'transactions.document',
@@ -435,8 +542,16 @@ class GRNController extends Controller
                 'broker'
             )
             ->firstOrFail();
-        // dd($purchase);
-        return view('purchase.partials.create_grn', compact('purchase'));
+
+        $line_received_quantities = $this->getFinalGrnReceivedByLine($purchase);
+        $total_ordered = (float) $purchase->purchase_lines->sum('quantity');
+        $total_final_received = (float) DB::table('g_r_n_s')
+            ->where('purchase_id', $purchase->id)
+            ->where('is_draft', 0)
+            ->sum('received_quantity');
+        $remaining_quantity = max(0, $total_ordered - $total_final_received);
+
+        return view('purchase.partials.create_grn', compact('purchase', 'line_received_quantities', 'remaining_quantity'));
     }
 
 
@@ -465,14 +580,11 @@ class GRNController extends Controller
             ->firstOrFail();       
 
             $received_quantity = DB::table('g_r_n_s')
-       ->where('purchase_id', $purchase->id) 
-       ->sum('received_quantity');
-
-            $line_received_quantities = DB::table('grn_lines')
                 ->where('purchase_id', $purchase->id)
-                ->select('purchase_line_id', DB::raw('SUM(received_weight) as received_weight'))
-                ->groupBy('purchase_line_id')
-                ->pluck('received_weight', 'purchase_line_id');
+                ->where('is_draft', 0)
+                ->sum('received_quantity');
+
+            $line_received_quantities = collect($this->getFinalGrnReceivedByLine($purchase));
        
         // shiv modifications  
             $transaction_status = $purchase->status;
@@ -680,21 +792,6 @@ class GRNController extends Controller
         }
 
         $business_id = request()->session()->get('user.business_id');
-        $transactionForLines = null;
-        if ($request->filled('purchase_id')) {
-            $transactionForLines = Transaction::where('business_id', $business_id)
-                ->where('type', 'purchase')
-                ->with(['purchase_lines'])
-                ->find($request->purchase_id);
-
-            if ($transactionForLines) {
-                $lineWeightsForRequest = $this->getLineWeightsFromRequest($request, $transactionForLines);
-                $lineWeightTotal = array_sum($lineWeightsForRequest);
-                if ($lineWeightTotal > 0) {
-                    $request->merge(['received_quantity' => $lineWeightTotal]);
-                }
-            }
-        }
 
         // Determine draft mode from multiple possible form inputs
         $isDraft = false;
@@ -724,18 +821,93 @@ class GRNController extends Controller
 
         $custom_date = $request->input('custom_date', now());
 
-        // Check for duplicate invoice number for the same supplier in the same financial year
-        if ($request->filled('invoice_number')) {
-            $purchase = Transaction::find($request->purchase_id);
-            if ($purchase) {
-                $contact_id = $purchase->contact_id;
-                
-                // Get business financial year start month
+        try {
+            DB::beginTransaction();
+
+            $transactionForLines = Transaction::where('business_id', $business_id)
+                ->where('type', 'purchase')
+                ->with(['purchase_lines'])
+                ->lockForUpdate()
+                ->findOrFail($request->purchase_id);
+
+            if (empty($request->input('ref_no'))) {
+                $request->merge(['ref_no' => $transactionForLines->ref_no]);
+            }
+
+            $lineWeightsForRequest = $this->getLineWeightsFromRequest($request, $transactionForLines);
+            $lineWeightTotal = array_sum($lineWeightsForRequest);
+            if ($lineWeightTotal > 0) {
+                $request->merge(['received_quantity' => $lineWeightTotal]);
+            }
+
+            $enteredTotalQty = (float) ($request->received_quantity ?? 0);
+            $trimmedInv = trim((string) $request->input('invoice_number', ''));
+            $trimmedVeh = trim((string) $request->input('vehicle_number', ''));
+
+            // Prevent rapid duplicate submit (e.g. double-click / duplicate modal listener)
+            $recentDuplicate = GRN::where('purchase_id', $transactionForLines->id)
+                ->where('is_draft', $isDraft ? 1 : 0)
+                ->where('invoice_number', $trimmedInv)
+                ->where('vehicle_number', $trimmedVeh)
+                ->where('received_quantity', $enteredTotalQty)
+                ->where('created_at', '>=', Carbon::now()->subSeconds(30))
+                ->exists();
+
+            if ($recentDuplicate) {
+                DB::rollBack();
+                $msg = 'Duplicate GRN submission blocked. Please refresh to check existing entry.';
+                return $request->ajax()
+                    ? response()->json(['success' => false, 'msg' => $msg])
+                    : redirect()->back()->with('error', $msg);
+            }
+
+            // Remaining PO quantity validation for Final GRN
+            if (!$isDraft) {
+                if ($enteredTotalQty <= 0) {
+                    DB::rollBack();
+                    $msg = 'Received quantity must be greater than zero.';
+                    return $request->ajax()
+                        ? response()->json(['success' => false, 'msg' => $msg])
+                        : redirect()->back()->with('error', $msg);
+                }
+
+                $alreadyReceivedByLine = $this->getFinalGrnReceivedByLine($transactionForLines);
+                foreach ($transactionForLines->purchase_lines as $purchaseLine) {
+                    $enteredLineQty = (float) ($lineWeightsForRequest[$purchaseLine->id] ?? 0);
+                    $alreadyLineQty = (float) ($alreadyReceivedByLine[$purchaseLine->id] ?? 0);
+                    $lineRemaining = max(0.0, (float) $purchaseLine->quantity - $alreadyLineQty);
+
+                    if ($enteredLineQty > ($lineRemaining + 0.0001)) {
+                        DB::rollBack();
+                        $msg = 'Received quantity (' . $enteredLineQty . ') exceeds remaining PO quantity (' . $lineRemaining . ').';
+                        return $request->ajax()
+                            ? response()->json(['success' => false, 'msg' => $msg])
+                            : redirect()->back()->with('error', $msg);
+                    }
+                }
+            }
+
+            // Check for duplicate invoice number on the same Purchase (Final) or same Supplier in FY
+            if ($request->filled('invoice_number')) {
+                $samePoInvExists = GRN::where('purchase_id', $transactionForLines->id)
+                    ->where('invoice_number', $trimmedInv)
+                    ->where('is_draft', 0)
+                    ->exists();
+
+                if ($samePoInvExists) {
+                    DB::rollBack();
+                    $msg = 'Final GRN with Invoice Number "' . $trimmedInv . '" already exists for this Purchase Order.';
+                    return $request->ajax()
+                        ? response()->json(['success' => false, 'msg' => $msg])
+                        : redirect()->back()->with('error', $msg);
+                }
+
+                $contact_id = $transactionForLines->contact_id;
                 $business = \App\Business::find($business_id);
                 $start_month = $business->fy_start_month ?? 1;
-                
+
                 $grnDate = Carbon::parse($custom_date);
-                
+
                 $end_month = $start_month - 1;
                 if ($start_month == 1) {
                     $end_month = 12;
@@ -754,7 +926,7 @@ class GRNController extends Controller
                 $fy_start = Carbon::create($start_year, $start_month, 1)->startOfDay()->toDateTimeString();
                 $fy_end = Carbon::create($end_year, $end_month, 1)->endOfMonth()->endOfDay()->toDateTimeString();
 
-                $duplicateInv = GRN::where('invoice_number', $request->invoice_number)
+                $duplicateInv = GRN::where('invoice_number', $trimmedInv)
                     ->whereBetween(DB::raw("COALESCE(custom_grn_date, created_at)"), [$fy_start, $fy_end])
                     ->whereHas('purchase', function ($query) use ($contact_id) {
                         $query->where('contact_id', $contact_id);
@@ -762,6 +934,7 @@ class GRNController extends Controller
                     ->exists();
 
                 if ($duplicateInv) {
+                    DB::rollBack();
                     if ($request->ajax()) {
                         return response()->json([
                             'success' => false,
@@ -771,68 +944,70 @@ class GRNController extends Controller
                     return redirect()->back()->with('error', 'Invoice Number already exists for this Supplier in this Financial Year');
                 }
             }
-        }
 
-        $grn = new GRN();
-        $grn->ref_no = $request->ref_no;
-        $grn->gross_weight = $request->gross_weight;
-        $grn->purchase_id = $request->purchase_id;
-        $grn->received_quantity = $request->received_quantity ?? 0;
-        $grn->vehicle_number = $request->vehicle_number;
-        $grn->tare_weight = $request->tare_weight;
-        $grn->net_weight = $request->net_weight;
-        $grn->net_weight_without_kgs_bag = $request->net_weight_without_kgs_bag;
-        $grn->invoice_number = $request->invoice_number;
-        $grn->bags = $request->bags;
-        $grn->bill_weight = $request->bill_weight;
-        $grn->custom_grn_date = $custom_date;
-        $grn->is_draft = $isDraft ? 1 : 0;
-        $grn->draft_status = $draft_status;
-        // Save draft_status if sent (for drafts)
-        if ($isDraft && $request->filled('draft_status')) {
-            $grn->draft_status = $request->input('draft_status');
-        }
-
-        if ($request->has('freight_amount')) {
-            $grn->freight_amount = $request->freight_amount;
-        } else {
-            $grn->freight_amount = 0;
-        }
-
-        if($request->has('freight_payment_method')){
-            $grn->freight_payment_method = $request->freight_payment_method;
-            if($request->freight_payment_method == 'cheque'){
-                $grn->cheque_no = $request->cheque_no;
+            $grn = new GRN();
+            $grn->ref_no = $request->ref_no;
+            $grn->gross_weight = $request->gross_weight;
+            $grn->purchase_id = $transactionForLines->id;
+            $grn->received_quantity = $enteredTotalQty;
+            $grn->vehicle_number = $trimmedVeh;
+            $grn->tare_weight = $request->tare_weight;
+            $grn->net_weight = $request->net_weight;
+            $grn->net_weight_without_kgs_bag = $request->net_weight_without_kgs_bag;
+            $grn->invoice_number = $trimmedInv;
+            $grn->bags = $request->bags;
+            $grn->bill_weight = $request->bill_weight;
+            $grn->custom_grn_date = $custom_date;
+            $grn->is_draft = $isDraft ? 1 : 0;
+            $grn->draft_status = $draft_status;
+            if ($isDraft && $request->filled('draft_status')) {
+                $grn->draft_status = $request->input('draft_status');
             }
-        }
-        
-        // draft date mod
-        if ($isDraft) {
-          $grn->draft_date = now();
-        }
 
+            $grn->freight_amount = $request->has('freight_amount') ? $request->freight_amount : 0;
 
-        $grn->save();
+            if ($request->has('freight_payment_method')) {
+                $grn->freight_payment_method = $request->freight_payment_method;
+                if ($request->freight_payment_method == 'cheque') {
+                    $grn->cheque_no = $request->cheque_no;
+                }
+            }
 
-        if ($transactionForLines) {
-            $lineWeightsForRequest = $this->getLineWeightsFromRequest($request, $transactionForLines);
+            if ($isDraft) {
+                $grn->draft_date = now();
+            }
+
+            $grn->save();
+
             $this->syncGrnLines($grn, $transactionForLines, $lineWeightsForRequest);
-        }
 
-        // If it's a draft, do not update stock or purchase lines yet
-        if (!$isDraft && $transactionForLines) {
-            $this->addStockForGrnLines($transactionForLines, $lineWeightsForRequest);
-        }
+            if (!$isDraft) {
+                $this->addStockForGrnLines($transactionForLines, $lineWeightsForRequest);
+                $this->syncPurchaseStatusFromGrns($transactionForLines);
+            }
 
-        if ($request->ajax()) {
-            return response()->json([
-                'success' => true,
-                'msg' => $isDraft ? 'GRN saved as draft!' : 'GRN added successfully!'
-            ]);
-        }
+            DB::commit();
 
-        return redirect($isDraft ? 'grn/drafts' : 'grn_list')
-            ->with('success', $isDraft ? 'GRN saved as draft!' : 'GRN added successfully!');
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => true,
+                    'msg' => $isDraft ? 'GRN saved as draft!' : 'GRN added successfully!'
+                ]);
+            }
+
+            return redirect($isDraft ? 'grn/drafts' : 'grn_list')
+                ->with('success', $isDraft ? 'GRN saved as draft!' : 'GRN added successfully!');
+        } catch (\Illuminate\Validation\ValidationException $ve) {
+            DB::rollBack();
+            throw $ve;
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::error('Store GRN error: ' . $e->getMessage());
+            $msg = 'Failed to save GRN: ' . $e->getMessage();
+            return $request->ajax()
+                ? response()->json(['success' => false, 'msg' => $msg], 500)
+                : redirect()->back()->with('error', $msg);
+        }
     }
 
 
@@ -920,19 +1095,24 @@ class GRNController extends Controller
     public function update(Request $request, $id)
     {
         try {
-            $grn = GRN::findOrFail($id);
-            
+            DB::beginTransaction();
+
+            $grn = GRN::lockForUpdate()->findOrFail($id);
+            $wasDraft = (bool) $grn->is_draft;
+
             // Validate the request
             $business_id = request()->session()->get('user.business_id');
             $transactionForLines = Transaction::where('business_id', $business_id)
                 ->where('type', 'purchase')
                 ->with(['purchase_lines'])
+                ->lockForUpdate()
                 ->find($request->purchase_id);
 
+            $lineWeightsForRequest = [];
             if ($transactionForLines) {
                 $lineWeightsForRequest = $this->getLineWeightsFromRequest($request, $transactionForLines);
                 $lineWeightTotal = array_sum($lineWeightsForRequest);
-                   if ($lineWeightTotal >= 0) {
+                if ($lineWeightTotal >= 0) {
                     $request->merge(['received_quantity' => $lineWeightTotal]);
                 }
             }
@@ -946,18 +1126,63 @@ class GRNController extends Controller
                 'cheque_no' => 'nullable|required_if:freight_payment_method,cheque',
             ]);
 
+            $convertingToGrn = $request->boolean('convert_to_grn');
+            if ($convertingToGrn && !$wasDraft) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'msg' => 'This GRN has already been converted to Final GRN.'
+                ], 422);
+            }
+
+            // Remaining PO quantity check when converting to Final GRN
+            if ($convertingToGrn && $transactionForLines) {
+                if ((float) $request->received_quantity <= 0) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'msg' => 'Received quantity must be greater than zero to convert to Final GRN.'
+                    ], 422);
+                }
+
+                $alreadyReceivedByLine = $this->getFinalGrnReceivedByLine($transactionForLines, (int) $grn->id);
+                foreach ($transactionForLines->purchase_lines as $purchaseLine) {
+                    $enteredLineQty = (float) ($lineWeightsForRequest[$purchaseLine->id] ?? 0);
+                    $alreadyLineQty = (float) ($alreadyReceivedByLine[$purchaseLine->id] ?? 0);
+                    $lineRemaining = max(0.0, (float) $purchaseLine->quantity - $alreadyLineQty);
+                    if ($enteredLineQty > ($lineRemaining + 0.0001)) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'msg' => 'Received quantity (' . $enteredLineQty . ') exceeds remaining PO quantity (' . $lineRemaining . ').'
+                        ], 422);
+                    }
+                }
+            }
+
             // Check for duplicate invoice number (excluding current GRN) for the same supplier in the same financial year
-            $purchase = Transaction::find($request->purchase_id);
-            if ($purchase) {
-                $contact_id = $purchase->contact_id;
-                
-                $business_id = request()->session()->get('user.business_id');
+            if ($transactionForLines) {
+                $samePoInvExists = GRN::where('purchase_id', $transactionForLines->id)
+                    ->where('invoice_number', trim((string) $request->invoice_number))
+                    ->where('id', '!=', $id)
+                    ->where('is_draft', 0)
+                    ->exists();
+
+                if ($samePoInvExists) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'msg' => 'Final GRN with this Invoice Number already exists for this Purchase Order.'
+                    ], 422);
+                }
+
+                $contact_id = $transactionForLines->contact_id;
                 $business = \App\Business::find($business_id);
                 $start_month = $business->fy_start_month ?? 1;
-                
+
                 $custom_date = $request->input('custom_date', $grn->custom_grn_date ?? now());
                 $grnDate = Carbon::parse($custom_date);
-                
+
                 $end_month = $start_month - 1;
                 if ($start_month == 1) {
                     $end_month = 12;
@@ -985,6 +1210,7 @@ class GRNController extends Controller
                     ->exists();
 
                 if ($duplicateInv) {
+                    DB::rollBack();
                     if ($request->ajax()) {
                         return response()->json([
                             'success' => false,
@@ -1012,34 +1238,34 @@ class GRNController extends Controller
             $grn->cheque_no = $request->cheque_no;
             $grn->remarks = $request->remarks;
 
-
             if ($request->custom_date) {
                 $grn->custom_grn_date = $request->custom_date;
             }
 
-            // Convert to final GRN if requested
-            $convertingToGrn = $request->boolean('convert_to_grn');
-            if ($convertingToGrn) {
+            if ($convertingToGrn && $wasDraft) {
                 $grn->is_draft = 0;
             }
 
             $grn->save();
 
             if ($transactionForLines) {
-                $lineWeightsForRequest = $this->getLineWeightsFromRequest($request, $transactionForLines);
                 $this->syncGrnLines($grn, $transactionForLines, $lineWeightsForRequest);
             }
 
-            // If converted to GRN, update stock
-            if ($convertingToGrn && $transactionForLines) {
+            // Add stock strictly once when converting from Draft to Final GRN
+            if ($convertingToGrn && $wasDraft && $transactionForLines) {
                 $this->addStockForGrnLines($transactionForLines, $lineWeightsForRequest);
+                $this->syncPurchaseStatusFromGrns($transactionForLines);
             }
+
+            DB::commit();
 
             return response()->json([
                 'success' => true,
-                'msg' => $request->boolean('convert_to_grn') ? 'Draft converted to GRN successfully!' : 'GRN updated successfully!'
+                'msg' => ($convertingToGrn && $wasDraft) ? 'Draft converted to GRN successfully!' : 'GRN updated successfully!'
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
             $errorMessages = implode(', ', array_map(function($err) { return implode(' ', $err); }, $e->errors()));
             return response()->json([
                 'success' => false,
@@ -1048,6 +1274,7 @@ class GRNController extends Controller
             ], 422);
 
         } catch (\Exception $e) {
+            DB::rollBack();
                  \Log::error('Update GRN error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,

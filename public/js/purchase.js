@@ -20,7 +20,7 @@ $(document).ready(function() {
     $('#supplier_id')
         .select2({
             ajax: {
-                url: '/purchases/get_suppliers',
+                url: (typeof base_path !== 'undefined' ? base_path : '') + '/purchases/get_suppliers',
                 dataType: 'json',
                 delay: 250,
                 data: function(params) {
@@ -159,7 +159,7 @@ $(document).ready(function() {
     $('#broker_id')
         .select2({
             ajax: {
-                url: '/purchases/get_brokers',
+                url: (typeof base_path !== 'undefined' ? base_path : '') + '/purchases/get_brokers',
                 dataType: 'json',
                 delay: 250,
                 data: function(params) {
@@ -194,15 +194,12 @@ $(document).ready(function() {
             },
             language: {
                 noResults: function() {
-                    var name = $('#broker_id').data('select2').dropdown.$search.val();
+                    var name = $('#broker_id').data('select2').dropdown.$search.val() || '';
+                    var createUrl = (typeof base_path !== 'undefined' ? base_path : '') + '/broker/create';
                     return (
-                        '<button type="button" data-name="' +
-                        name +
-                        '" class="btn btn-link add_new_supplier"><i class="fa fa-plus-circle fa-lg" aria-hidden="true"></i>&nbsp; ' +
-                        __translate('add_name_as_new_broker', {
-                            name: name
-                        }) +
-                        '</button>'
+                        '<a href="' + createUrl + '" target="_blank" class="btn btn-link"><i class="fa fa-plus-circle fa-lg" aria-hidden="true"></i>&nbsp; Add "' +
+                        $('<div>').text(name).html() +
+                        '" as New Broker</a>'
                     );
                 },
             },
@@ -222,7 +219,7 @@ $(document).ready(function() {
                     console.log('Search Term:', request.term);
 
                     $.getJSON(
-                        '/purchases/get_products', {
+                        (typeof base_path !== 'undefined' ? base_path : '') + '/purchases/get_products', {
                             location_id: $('#location_id').val(),
                             term: request.term
                         },
@@ -666,7 +663,7 @@ $(document).ready(function() {
         scrollX: true,
         scrollCollapse: true,
         ajax: {
-            url: '/purchases',
+            url: (typeof base_path !== 'undefined' ? base_path : '') + '/purchases',
             data: function(d) {
                 if ($('#purchase_list_filter_location_id').length) {
                     d.location_id = $('#purchase_list_filter_location_id').val();
@@ -956,7 +953,7 @@ function get_purchase_entry_row(product_id, variation_id) {
         }
         $.ajax({
             method: 'POST',
-            url: '/purchases/get_purchase_entry_row',
+            url: (typeof base_path !== 'undefined' ? base_path : '') + '/purchases/get_purchase_entry_row',
             dataType: 'html',
             data: data,
             success: function(result) {
@@ -1223,7 +1220,7 @@ $(document).on('click', 'button#submit_purchase_form', function(e) {
         rules: {
             ref_no: {
                 remote: {
-                    url: '/purchases/check_ref_number',
+                    url: (typeof base_path !== 'undefined' ? base_path : '') + '/purchases/check_ref_number',
                     type: 'post',
                     data: {
                         ref_no: function() {
