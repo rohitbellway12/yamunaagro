@@ -45,7 +45,7 @@ class SalesCommissionAgentController extends Controller
                 ->addColumn(
                     'action',
                     '@can("user.update")
-                    <button type="button" data-href="{{action(\'App\Http\Controllers\SalesCommissionAgentController@edit\', [$id])}}" data-container=".commission_agent_modal" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary"><i class="glyphicon glyphicon-edit"></i> @lang("messages.edit")</button>
+                    <button type="button" data-href="{{action(\'App\Http\Controllers\SalesCommissionAgentController@edit\', [$id])}}" data-container=".commission_agent_modal" class="tw-dw-btn tw-dw-btn-xs tw-dw-btn-outline tw-dw-btn-primary btn-modal"><i class="glyphicon glyphicon-edit"></i> @lang("messages.edit")</button>
                         &nbsp;
                         @endcan
                         @can("user.delete")
@@ -125,7 +125,10 @@ class SalesCommissionAgentController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $user = User::findOrFail($id);
+        $business_id = request()->session()->get('user.business_id');
+        $user = User::where('business_id', $business_id)
+                    ->where('is_cmmsn_agnt', 1)
+                    ->findOrFail($id);
 
         return view('sales_commission_agent.edit')
                     ->with(compact('user'));
@@ -153,7 +156,7 @@ class SalesCommissionAgentController extends Controller
                 $user = User::where('id', $id)
                             ->where('business_id', $business_id)
                             ->where('is_cmmsn_agnt', 1)
-                            ->first();
+                            ->firstOrFail();
                 $user->update($input);
 
                 $output = ['success' => true,

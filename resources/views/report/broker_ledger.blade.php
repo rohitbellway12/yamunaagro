@@ -39,6 +39,10 @@
                     <label class="tw-block tw-text-sm tw-font-bold tw-text-gray-700">Select Broker</label>
                     {!! Form::select('broker_id', $brokers, $broker_id, ['class' => 'form-control select2', 'placeholder' => 'Select Broker', 'required', 'style' => 'width:100%;']) !!}
                 </div>
+                <div class="tw-space-y-2">
+                    <label class="tw-block tw-text-sm tw-font-bold tw-text-gray-700">Financial Year (1 Apr - 31 Mar)</label>
+                    {!! Form::select('financial_year', $financialYears, $financial_year, ['class' => 'form-control select2', 'style' => 'width:100%;']) !!}
+                </div>
                 <div>
                     <button type="submit" class="tw-bg-indigo-600 tw-text-white tw-font-bold tw-py-2.5 tw-px-8 tw-rounded-xl tw-shadow-lg tw-shadow-indigo-100 hover:tw-bg-indigo-700 tw-transition-all">
                         <i class="fa fa-filter tw-mr-2"></i> Generate Ledger
@@ -49,6 +53,12 @@
         </div>
 
         @if(!empty($broker))
+        <div class="tw-mb-4 tw-flex tw-items-center tw-justify-between">
+            <span class="tw-inline-flex tw-items-center tw-px-4 tw-py-1.5 tw-rounded-full tw-text-sm tw-font-semibold tw-bg-indigo-50 tw-text-indigo-700 tw-border tw-border-indigo-100">
+                <i class="fa fa-calendar tw-mr-2"></i>
+                Period: {{ $financialYears[$financial_year] ?? 'All Financial Years' }}
+            </span>
+        </div>
         <!-- Summary Grid -->
         <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-4 tw-gap-6 tw-mb-8">
             <div class="tw-bg-white tw-p-6 tw-rounded-2xl tw-shadow-sm tw-border tw-border-indigo-50">
@@ -174,7 +184,7 @@
 <script>
     $(document).ready(function() {
         $('.select2').select2();
-        @if(!empty($ledger))
+        @if(!empty($ledger) && count($ledger) > 0)
         $('#broker_ledger_table').DataTable({
             dom: 'Bfrtip',
             buttons: ['copy', 'csv', 'excel', 'pdf', 'print'],

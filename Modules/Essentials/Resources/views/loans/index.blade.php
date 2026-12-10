@@ -3,230 +3,266 @@
 
 @section('content')
 @include('essentials::layouts.nav_hrm')
+
 <section class="content-header">
+    <h1>@lang('essentials::lang.loan')</h1>
 </section>
-<!-- Main content -->
+
 <section class="content">
-<!-- Loan Section -->
-<div class="container">
-    <h1>Manage Loans</h1>
+    <div class="row">
+        <div class="col-md-5">
+            @component('components.widget', ['class' => 'box-solid', 'title' => 'Add Loan / Repayment'])
+                <form id="LoanForm" action="{{ action('\Modules\Essentials\Http\Controllers\LoanController@store') }}" method="POST">
+                    @csrf
+                    <div class="form-group">
+                        <label for="employee_id">@lang('essentials::lang.employee') *</label>
+                        <select class="form-control select2" name="employee_id" id="employee_id" style="width: 100%;" required>
+                            <option value="">@lang('messages.please_select')</option>
+                            @foreach($employees as $employee)
+                                <option value="{{ $employee->id }}">{{ trim($employee->user_full_name ?? ($employee->first_name . ' ' . $employee->last_name)) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <div class="form-group">
+                                <label for="type">Type *</label>
+                                <select name="type" id="type" class="form-control" required>
+                                    <option value="loan">Loan Given</option>
+                                    <option value="repayment">Repayment Received</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-group">
+                                <label for="amount">@lang('sale.amount') *</label>
+                                <input type="number" name="amount" id="amount" placeholder="Enter amount" class="form-control" step="0.01" min="0.01" required>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="date">@lang('messages.date') *</label>
+                        <input type="date" name="date" id="date" class="form-control" value="{{ date('Y-m-d') }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="remark">Remark</label>
+                        <textarea name="remark" id="remark" class="form-control" rows="3" placeholder="Enter remark (optional)"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="save_loan_btn">
+                        <i class="fa fa-plus"></i> Save Entry
+                    </button>
+                </form>
+            @endcomponent
+        </div>
 
-    @if(session('success'))
-        <div class="alert alert-success">
-            {{ session('success') }}
+        <div class="col-md-7">
+            @component('components.widget', ['class' => 'box-solid', 'title' => 'Employee Loan Summary'])
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped" id="loan_summary_table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>@lang('essentials::lang.employee')</th>
+                                <th>Total Loan</th>
+                                <th>Total Repayment</th>
+                                <th>Remaining Balance</th>
+                                <th>@lang('messages.action')</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($employeeLoans as $data)
+                                @php
+                                    $emp = $data['employee'];
+                                    $emp_name = trim($emp->user_full_name ?? ($emp->first_name . ' ' . $emp->last_name));
+                                @endphp
+                                <tr>
+                                    <td>{{ $loop->iteration }}</td>
+                                    <td><strong>{{ $emp_name }}</strong></td>
+                                    <td><span class="display_currency" data-currency_symbol="true">{{ $data['totalLoan'] }}</span></td>
+                                    <td><span class="display_currency" data-currency_symbol="true">{{ $data['totalRepayment'] }}</span></td>
+                                    <td>
+                                        <strong>
+                                            <span class="display_currency {{ $data['remainingLoan'] > 0 ? 'text-danger' : 'text-success' }}" data-currency_symbol="true">
+                                                {{ $data['remainingLoan'] }}
+                                            </span>
+                                        </strong>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="btn btn-xs btn-info view-loan" data-employee-id="{{ $emp->id }}">
+                                            <i class="fa fa-eye"></i> @lang('messages.view')
+                                        </button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted">No loan entries found.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            @endcomponent
         </div>
-    @endif
+    </div>
+</section>
 
-    <form id="LoanForm" action="{{ action('\Modules\Essentials\Http\Controllers\LoanController@store') }}" method="POST">
-        @csrf
-        <div class="form-group">
-            <label for="employee_id">Employee ID</label>
-           <select class="form-control select2" name="employee_id">
-            @foreach($employees as $employee)
-             
-                <option value="{{$employee->id}}">{{$employee->first_name}}</option>
-                  @endforeach
-           </select>
-        </div>
-        <div class="form-group">
-            <label for="amount">Amount</label>
-            <input type="number" name="amount" id="amount" placeholder="Enter amount" class="form-control" step="0.01" required>
-        </div>
-        <div class="form-group">
-            <label for="type">Activity</label>
-            <select name="type" id="type" class="form-control" required>
-                <option value="loan">Loan</option>
-                <option value="repayment">Repayment</option>
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="remark">Type</label>
-            <textarea name="remark" id="remark" class="form-control" rows="4" placeholder="Enter your remark here"></textarea>
-        </div>
-        <div class="form-group">
-            <label for="date">Date</label>
-            <input type="date" name="date" id="date" class="form-control" required>
-        </div>
-        <button type="submit" class="btn btn-primary">Add Loan/Repayment</button>
-    </form>
-
-    <h2 class="mt-5">Loan Entries</h2>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>S.No</th>
-                <th>Employee Name</th>
-                <th>Total Loan</th>
-                <th>Total Repayment</th>
-                <th>Remaining amount</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($employeeLoans as $data)
-                <tr>
-                   
-                        <td>{{ $loop->index + 1 }}</td> 
-                        <td>{{ $data['employee']->first_name }}</td> <!-- Display employee name -->
-                        <td>{{ $data['totalLoan'] }}</td> <!-- Total loan amount -->
-                        <td>{{ $data['totalRepayment'] }}</td> <!-- Total repayment amount -->
-                        <td>{{ $data['remainingLoan'] }}</td> <!-- Remaining loan amount -->
-             
-             
-                    <td>
-                        <button class="btn btn-info view-loan" data-employee-id="{{ $data['employee']->id }}">View</button>
-                    </td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-</div>
 <!-- Loan Entries Modal -->
-<!-- Loan Entries Modal -->
-<div class="modal fade" id="loanEntriesModal" tabindex="-1" role="dialog" aria-labelledby="loanEntriesModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
+<div class="modal fade" id="loanEntriesModal" tabindex="-1" role="dialog" aria-labelledby="loanEntriesModalLabel">
+    <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="loanEntriesModalLabel">Loan Entries</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
+                <h4 class="modal-title" id="loanEntriesModalLabel">Loan History: <span id="employeeName"></span></h4>
             </div>
             <div class="modal-body">
-                <div id="employeeSummary" class="mb-3">
-                    <h6 id="employeeName"></h6>
-                    <p>Total Loan: <strong id="totalLoan"></strong></p>
-                    <p>Total Repayment: <strong id="totalRepayment"></strong></p>
-                    <p>Remaining Balance: <strong id="remainingBalance"></strong></p>
+                <div class="row" style="margin-bottom: 15px;">
+                    <div class="col-sm-4">
+                        <div class="well well-sm text-center" style="margin-bottom: 0;">
+                            <small class="text-muted">Total Loan</small><br>
+                            <strong id="totalLoan" class="text-danger" style="font-size: 16px;"></strong>
+                        </div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="well well-sm text-center" style="margin-bottom: 0;">
+                            <small class="text-muted">Total Repayment</small><br>
+                            <strong id="totalRepayment" class="text-success" style="font-size: 16px;"></strong>
+                        </div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="well well-sm text-center" style="margin-bottom: 0;">
+                            <small class="text-muted">Remaining Balance</small><br>
+                            <strong id="remainingBalance" class="text-primary" style="font-size: 16px;"></strong>
+                        </div>
+                    </div>
                 </div>
-                <table class="table table-bordered">
-                    <thead>
-                        <tr>
-                            <th>Type</th>
-                            <th>Amount</th>
-                            <th>Date</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="loanEntriesBody">
-                        <!-- Loan entries will be populated here via JavaScript -->
-                    </tbody>
-                </table>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>@lang('sale.amount')</th>
+                                <th>@lang('messages.date')</th>
+                                <th>Remark</th>
+                                <th>@lang('messages.action')</th>
+                            </tr>
+                        </thead>
+                        <tbody id="loanEntriesBody"></tbody>
+                    </table>
+                </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">@lang('messages.close')</button>
             </div>
         </div>
     </div>
 </div>
-
-
-
-</section>
-
-
 @endsection
 
 @section('javascript')
-
-    <script type="text/javascript">
+<script type="text/javascript">
 $(document).ready(function() {
-  
+    __currency_convert_recursively($('.content'));
 
-     // Submit form via AJAX and show Toastr notifications
-     $('#LoanForm').on('submit', function(e) {
-        e.preventDefault(); // Prevent the form from submitting normally
+    $('#LoanForm').on('submit', function(e) {
+        e.preventDefault();
+        var btn = $('#save_loan_btn');
+        btn.attr('disabled', true);
 
-        var formData = $(this).serialize(); // Serialize the form data
-         
         $.ajax({
-            url: $(this).attr('action'), // The action URL of the form
+            url: $(this).attr('action'),
             method: 'POST',
-            data: formData,
+            dataType: 'json',
+            data: $(this).serialize(),
             success: function(response) {
+                btn.attr('disabled', false);
                 if (response.success == true) {
-                    toastr.success(response.msg); // Show success message with Toastr
+                    toastr.success(response.msg);
+                    setTimeout(function() { window.location.reload(); }, 600);
                 } else {
-                    toastr.error(response.msg); // Show error message with Toastr
+                    toastr.error(response.msg || 'Failed to save loan entry.');
                 }
             },
             error: function(xhr) {
-                toastr.error('An error occurred while adding the bonus to payroll.');
+                btn.attr('disabled', false);
+                var msg = 'An error occurred while saving the loan entry.';
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    msg = xhr.responseJSON.message;
+                }
+                toastr.error(msg);
             }
         });
     });
-});
-$(document).on('click', '.view-loan', function() {
-    var employeeId = $(this).data('employee-id');
 
-    // Fetch loan entries for the selected employee
-    $.ajax({
-        url: '/hrm/loans/balance/' + employeeId, // Adjust the URL based on your route
-        method: 'GET',
-        success: function(data) {
-            // Clear the existing entries
-            $('#loanEntriesBody').empty();
-
-            // Set the employee summary details
-            $('#employeeName').text(data.employee.surname + '.' + data.employee.first_name + data.employee.last_name  ); // Assuming you have employee details in the response
-            $('#totalLoan').text(data.totalLoan.toFixed(2)); // Set total loan amount
-            $('#totalRepayment').text(data.totalRepayment.toFixed(2)); // Set total repayment amount
-            $('#remainingBalance').text(data.remainingLoan.toFixed(2)); // Set remaining balance
-
-            // Populate the modal with loan entries
-            data.loans.forEach(function(loan) {
-                $('#loanEntriesBody').append(`
-                    <tr>
-                        <td>${loan.type}</td>
-                        <td>${loan.amount}</td>
-                        <td>${new Date(loan.created_at).toLocaleDateString()}</td> <!-- Format date -->
-                        <td>
-                        <a id="deletebtn_loan" class="btn btn-sm btn-danger delete-loan" data-loan-id="${loan.id}">Delete</a>
-                           </td>
-
-                    </tr>
-                `);
-            });
-
-            // Show the modal
-            $('#loanEntriesModal').modal('show');
-        },
-        error: function() {
-            alert('Failed to fetch loan entries. Please try again.');
-        }
-    });
-});
-// Event listener for dynamically created delete buttons
-$(document).on('click', '.delete-loan', function() {
-    var loanId = $(this).data('loan-id'); // Get the loan ID from the data attribute
-    swal({
-                    title: LANG.sure,
-                    icon: 'warning',
-                    buttons: true,
-                    dangerMode: true,
-                }).then(willDelete => {
-                    if (willDelete) {
-        // Send the DELETE request
+    $(document).on('click', '.view-loan', function() {
+        var employeeId = $(this).data('employee-id');
         $.ajax({
-            url: '/hrm/loans/delete/' + loanId, // Adjust the URL as needed
-            type: 'DELETE',
-            headers: {
-                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') // Add CSRF token
-            },
+            url: "{{ url('/hrm/loans/balance') }}/" + employeeId,
+            method: 'GET',
+            dataType: 'json',
             success: function(data) {
-                toastr.success(data.msg);
-                // Optionally, you can remove the deleted loan's row from the table
-                $('a[data-loan-id="' + loanId + '"]').closest('tr').remove();
+                $('#loanEntriesBody').empty();
+                var fullName = [data.employee.surname, data.employee.first_name, data.employee.last_name]
+                    .filter(function(part) { return part && String(part).trim() !== ''; })
+                    .join(' ');
+                $('#employeeName').text(fullName);
+                $('#totalLoan').text(__currency_trans_from_en(data.totalLoan, true));
+                $('#totalRepayment').text(__currency_trans_from_en(data.totalRepayment, true));
+                $('#remainingBalance').text(__currency_trans_from_en(data.remainingLoan, true));
+
+                data.loans.forEach(function(loan) {
+                    var typeBadge = loan.type === 'loan'
+                        ? '<span class="label bg-red">Loan</span>'
+                        : '<span class="label bg-green">Repayment</span>';
+                    var entryDate = loan.date || (loan.created_at ? loan.created_at.substring(0, 10) : '--');
+                    var remark = loan.remark ? $('<div>').text(loan.remark).html() : '--';
+                    $('#loanEntriesBody').append(
+                        '<tr>' +
+                            '<td>' + typeBadge + '</td>' +
+                            '<td>' + __currency_trans_from_en(loan.amount, true) + '</td>' +
+                            '<td>' + entryDate + '</td>' +
+                            '<td>' + remark + '</td>' +
+                            '<td><button type="button" class="btn btn-xs btn-danger delete-loan" data-loan-id="' + loan.id + '"><i class="fa fa-trash"></i> Delete</button></td>' +
+                        '</tr>'
+                    );
+                });
+
+                $('#loanEntriesModal').modal('show');
             },
-            error: function(xhr, status, error) {
-                console.log('Error:', error); // Log the error
-                alert('Failed to delete the loan entry. Please try again.');
+            error: function() {
+                toastr.error('Failed to fetch loan entries.');
             }
         });
-    }
-});
-});
+    });
 
+    $(document).on('click', '.delete-loan', function() {
+        var loanId = $(this).data('loan-id');
+        swal({
+            title: LANG.sure,
+            icon: 'warning',
+            buttons: true,
+            dangerMode: true,
+        }).then(function(willDelete) {
+            if (willDelete) {
+                $.ajax({
+                    url: "{{ url('/hrm/loans/delete') }}/" + loanId,
+                    type: 'DELETE',
+                    dataType: 'json',
+                    headers: {
+                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                    },
+                    success: function(data) {
+                        toastr.success(data.msg || data.message);
+                        setTimeout(function() { window.location.reload(); }, 500);
+                    },
+                    error: function() {
+                        toastr.error('Failed to delete the loan entry.');
+                    }
+                });
+            }
+        });
+    });
+});
 </script>
- 
 @endsection

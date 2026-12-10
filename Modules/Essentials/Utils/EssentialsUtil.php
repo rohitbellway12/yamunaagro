@@ -11,6 +11,153 @@ use Modules\Essentials\Entities\Shift;
 
 class EssentialsUtil extends Util
 {
+    /** @var array In-memory cache of shift durations keyed by shift ID */
+    protected $shiftDurationCache = [];
+
+    /** @var array In-memory cache of user shift schedules keyed by business/user */
+    protected $userShiftCache = [];
+
+    /**
+     * Calculate duration in minutes for a shift definition.
+     * Falls back to $default_minutes (480) for flexible shifts or missing times.
+     */
+    public function getShiftDurationMinutes($start_time, $end_time, $shift_type = 'fixed_shift', $default_minutes = 480)
+    {
+        if ($shift_type === 'flexible_shift' || empty($start_time) || empty($end_time)) {
+            return $default_minutes;
+        }
+
+        $start = Carbon::parse('2000-01-01 ' . $start_time);
+        $end = Carbon::parse('2000-01-01 ' . $end_time);
+        if ($end->lte($start)) {
+            $end->addDay();
+        }
+
+        $minutes = $start->diffInMinutes($end);
+        return $minutes > 0 ? $minutes : $default_minutes;
+    }
+
+    /**
+     * Resolve expected daily regular minutes for a user on a given date from their shift.
+     * Checks explicit attendance shift first, then active EssentialsUserShift for that date.
+     */
+    public function getUserShiftMinutesByDate($user_id, $business_id, $work_date, $shift_id = null, $default_minutes = 480)
+    {
+        if (!empty($shift_id)) {
+            if (!array_key_exists($shift_id, $this->shiftDurationCache)) {
+                $shift = Shift::where('business_id', $business_id)->find($shift_id);
+                $this->shiftDurationCache[$shift_id] = $shift
+                    ? $this->getShiftDurationMinutes($shift->start_time, $shift->end_time, $shift->type, $default_minutes)
+                    : null;
+            }
+            if ($this->shiftDurationCache[$shift_id] !== null) {
+                return $this->shiftDurationCache[$shift_id];
+            }
+        }
+
+        $cache_key = $business_id . '_' . $user_id;
+        if (!isset($this->userShiftCache[$cache_key])) {
+            $this->userShiftCache[$cache_key] = EssentialsUserShift::join('essentials_shifts as es', 'es.id', '=', 'essentials_user_shifts.essentials_shift_id')
+                ->where('es.business_id', $business_id)
+                ->where('essentials_user_shifts.user_id', $user_id)
+                ->select(
+                    'essentials_user_shifts.start_date',
+                    'essentials_user_shifts.end_date',
+                    'es.id as shift_id',
+                    'es.type as shift_type',
+                    'es.start_time',
+                    'es.end_time'
+                )
+                ->orderBy('essentials_user_shifts.start_date', 'desc')
+                ->get();
+        }
+
+        $date_str = Carbon::parse($work_date)->format('Y-m-d');
+        foreach ($this->userShiftCache[$cache_key] as $user_shift) {
+            if ($user_shift->start_date <= $date_str && (empty($user_shift->end_date) || $user_shift->end_date >= $date_str)) {
+                return $this->getShiftDurationMinutes(
+                    $user_shift->start_time,
+                    $user_shift->end_time,
+                    $user_shift->shift_type,
+                    $default_minutes
+                );
+            }
+        }
+
+        return $default_minutes;
+    }
+
+    /**
+     * Format minutes as compact hours/minutes string (e.g., "9h", "8h 30m").
+     */
+    public function formatMinutesCompact($minutes)
+    {
+        $minutes = max((int) $minutes, 0);
+        $hours = intdiv($minutes, 60);
+        $rem_minutes = $minutes % 60;
+
+        $parts = [];
+        if ($hours > 0) {
+            $parts[] = $hours . 'h';
+        }
+        if ($rem_minutes > 0) {
+            $parts[] = $rem_minutes . 'm';
+        }
+
+        return !empty($parts) ? implode(' ', $parts) : '0m';
+    }
+
+    /**
+     * Compute actual, shift-capped regular, and overtime minutes plus working days.
+     */
+    public function getWorkDurationBreakdown($user_id, $business_id, $start_date = null, $end_date = null)
+    {
+        $query = EssentialsAttendance::where('business_id', $business_id)
+            ->where('user_id', $user_id)
+            ->whereNotNull('clock_out_time');
+
+        if (!empty($start_date) && !empty($end_date)) {
+            $query->whereDate('clock_in_time', '>=', $start_date)
+                ->whereDate('clock_in_time', '<=', $end_date);
+        }
+
+        $daily_rows = $query->select(
+            DB::raw('DATE(clock_in_time) as work_date'),
+            DB::raw('SUM(TIMESTAMPDIFF(MINUTE, clock_in_time, clock_out_time)) as total_minutes'),
+            DB::raw('MAX(essentials_shift_id) as essentials_shift_id')
+        )
+        ->groupBy(DB::raw('DATE(clock_in_time)'))
+        ->get();
+
+        $actual_minutes = 0;
+        $regular_minutes = 0;
+        $overtime_minutes = 0;
+        $working_days = 0.0;
+
+        foreach ($daily_rows as $row) {
+            $daily_minutes = max((int) $row->total_minutes, 0);
+            $normal_minutes = $this->getUserShiftMinutesByDate(
+                $user_id,
+                $business_id,
+                $row->work_date,
+                $row->essentials_shift_id
+            );
+
+            $capped_minutes = min($daily_minutes, $normal_minutes);
+            $actual_minutes += $daily_minutes;
+            $regular_minutes += $capped_minutes;
+            $overtime_minutes += max($daily_minutes - $normal_minutes, 0);
+            $working_days += $normal_minutes > 0 ? ($capped_minutes / $normal_minutes) : 0;
+        }
+
+        return [
+            'actual_minutes' => $actual_minutes,
+            'regular_minutes' => $regular_minutes,
+            'overtime_minutes' => $overtime_minutes,
+            'working_days' => $working_days,
+        ];
+    }
+
     /**
      * Function to calculate total work duration of a user for a period of time
      * @param  string $unit
@@ -19,8 +166,6 @@ class EssentialsUtil extends Util
      * @param  integer $start_date = null
      * @param  integer $end_date = null
      */
-
-
     public function getTotalWorkDuration(
         $unit,
         $user_id,
@@ -30,100 +175,24 @@ class EssentialsUtil extends Util
     ) {
         $total_work_duration = 0;
         if ($unit == 'hour') {
-            $query = EssentialsAttendance::where('business_id', $business_id)
-                                        ->where('user_id', $user_id)
-                                        ->whereNotNull('clock_out_time');
-
-            if (!empty($start_date) && !empty($end_date)) {
-                $query->whereDate('clock_in_time', '>=', $start_date)
-                            ->whereDate('clock_in_time', '<=', $end_date);
-            }
-
-            $minutes_sum = $query->select(DB::raw('SUM(TIMESTAMPDIFF(MINUTE, clock_in_time, clock_out_time)) as total_minutes'))->first();
-            $total_work_duration = !empty($minutes_sum->total_minutes) ? $minutes_sum->total_minutes / 60 : 0;
+            $breakdown = $this->getWorkDurationBreakdown($user_id, $business_id, $start_date, $end_date);
+            $total_work_duration = $breakdown['actual_minutes'] / 60;
         }
 
         return number_format($total_work_duration, 2);
     }
-    // public function calculateTotalWorkingDays($user_id, $business_id, $start_date = null, $end_date = null)
-    // {
 
-    //     $query = EssentialsAttendance::where('business_id', $business_id)
-    //                                     ->where('user_id', $user_id)
-    //                                     ->whereNotNull('clock_out_time');
-    
-    //     if (!empty($start_date) && !empty($end_date)) {
-    //         $query->whereDate('clock_in_time', '>=', $start_date)
-    //               ->whereDate('clock_in_time', '<=', $end_date);
-    //     }
-    
-    //     $attendance_records = $query->get();
-    //     $total_minutes = 0;
-    
-    //     foreach ($attendance_records as $record) {
-    //         $clock_in = Carbon::parse($record->clock_in_time);
-    //         $clock_out = Carbon::parse($record->clock_out_time);
-    
-    //         // Calculate the work duration in minutes
-    //         $daily_minutes = $clock_in->diffInMinutes($clock_out);
-    
-    //         // Cap the daily work duration to 8 hours (480 minutes)
-    //         $daily_minutes = min($daily_minutes, 480);
-    
-    //         $total_minutes += $daily_minutes;
-    //     }
-    
-    //     // Calculate total working days by dividing total minutes by 480 (8 hours)
-    //     $total_working_days = $total_minutes / 480;
-    
-    //     return number_format($total_working_days, 2);
-    // }
     public function calculateTotalWorkingDays($user_id, $business_id, $start_date = null, $end_date = null)
     {
+        $breakdown = $this->getWorkDurationBreakdown($user_id, $business_id, $start_date, $end_date);
 
-        $query = EssentialsAttendance::where('business_id', $business_id)
-                                        ->where('user_id', $user_id)
-                                        ->whereNotNull('clock_out_time'); // Ensure clock_out_time is present
-    
-        // Filter based on the provided date range
-        if (!empty($start_date) && !empty($end_date)) {
-            // Filter records based on both clock_in_time and clock_out_time
-            $query->where(function($query) use ($start_date, $end_date) {
-                $query->whereBetween('clock_in_time', [$start_date, $end_date])
-                      ->orWhere(function($query) use ($start_date, $end_date) {
-                          $query->where('clock_in_time', '<', $start_date)
-                                ->where('clock_out_time', '>=', $start_date);
-                      })
-                      ->orWhere(function($query) use ($start_date, $end_date) {
-                          $query->where('clock_in_time', '<=', $end_date)
-                                ->where('clock_out_time', '>', $end_date);
-                      });
-            });
-        }
-    
-        $attendance_records = $query->get();
-        $total_minutes = 0;
-    
-        foreach ($attendance_records as $record) {
-            $clock_in = Carbon::parse($record->clock_in_time);
-            $clock_out = Carbon::parse($record->clock_out_time);
-    
-            // Calculate the work duration in minutes
-            $daily_minutes = $clock_in->diffInMinutes($clock_out);
-    
-            // Cap the daily work duration to 8 hours (480 minutes)
-            $daily_minutes = min($daily_minutes, 480);
-    
-            $total_minutes += $daily_minutes;
-        }
-    
-        // Calculate total working days by dividing total minutes by 480 (8 hours)
-        $total_working_days = $total_minutes / 480; // Ensure it's an integer
-    
-        return number_format($total_working_days, 2);
+        return number_format($breakdown['working_days'], 2);
     }
-    
 
+    /**
+     * Calculate regular work duration capped daily to the user's assigned shift duration.
+     * Method name retained for backward compatibility with callers.
+     */
     public function getTotalWorkDurationLimitedtoEightHours(
         $unit,
         $user_id,
@@ -132,44 +201,13 @@ class EssentialsUtil extends Util
         $end_date = null
     ) {
         $total_work_duration = 0;
-    
-    if ($unit == 'hour') {
-        // Create the query to fetch attendance data
-        $query = EssentialsAttendance::where('business_id', $business_id)
-                                    ->where('user_id', $user_id)
-                                    ->whereNotNull('clock_out_time');
 
-        // Apply date filters if provided
-        if (!empty($start_date) && !empty($end_date)) {
-            $query->whereDate('clock_in_time', '>=', $start_date)
-                  ->whereDate('clock_in_time', '<=', $end_date);
+        if ($unit == 'hour') {
+            $breakdown = $this->getWorkDurationBreakdown($user_id, $business_id, $start_date, $end_date);
+            $total_work_duration = $breakdown['regular_minutes'] / 60;
         }
 
-        // Fetch total work duration grouped by each day
-        $work_durations = $query->select(
-            DB::raw('DATE(clock_in_time) as work_date'),
-            DB::raw('SUM(TIMESTAMPDIFF(MINUTE, clock_in_time, clock_out_time)) as total_minutes')
-        )
-        ->groupBy(DB::raw('DATE(clock_in_time)'))
-        ->get();
-
-        // Process each day's work duration, capping it to 8 hours (480 minutes)
-        foreach ($work_durations as $duration) {
-            $daily_minutes = $duration->total_minutes;
-
-            // Cap the daily duration to 480 minutes (8 hours)
-            $daily_minutes = min($daily_minutes, 480);
-
-            // Add the capped minutes to the total
-            $total_work_duration += $daily_minutes;
-        }
-
-        // Convert total minutes to hours
-        $total_work_duration = $total_work_duration / 60;
-    }
-
-    // Return the formatted total work duration (e.g., 8.50 hours)
-    return number_format($total_work_duration, 2);
+        return number_format($total_work_duration, 2);
     }
     
     /**
@@ -217,39 +255,77 @@ class EssentialsUtil extends Util
      */
     public function checkUserShift($user_id, $settings, $clock_in_time = null)
     {
-        $shift_id = null;
-        $shift_date = !empty($clock_in_time) ? \Carbon::parse($clock_in_time) : \Carbon::now();
-        $shift_datetime = $shift_date->format('Y-m-d');
-        $day_string = strtolower($shift_date->format('l'));
+        $now = !empty($clock_in_time) ? \Carbon::parse($clock_in_time) : \Carbon::now();
+        $today_str = $now->format('Y-m-d');
+        $yesterday_str = $now->copy()->subDay()->format('Y-m-d');
         $grace_before_checkin = !empty($settings['grace_before_checkin']) ? (int) $settings['grace_before_checkin'] : 0;
         $grace_after_checkin = !empty($settings['grace_after_checkin']) ? (int) $settings['grace_after_checkin'] : 0;
-        $clock_in_start =  !empty($clock_in_time) ? \Carbon::parse($clock_in_time)->subMinutes($grace_before_checkin) : \Carbon::now()->subMinutes($grace_before_checkin);
-        $clock_in_end = !empty($clock_in_time) ? \Carbon::parse($clock_in_time)->addMinutes($grace_after_checkin) : \Carbon::now()->addMinutes($grace_after_checkin);
 
         $user_shifts = EssentialsUserShift::join('essentials_shifts as s', 's.id', '=', 'essentials_user_shifts.essentials_shift_id')
                     ->where('user_id', $user_id)
-                    ->where('start_date', '<=', $shift_datetime)
-                    ->where(function ($q) use ($shift_datetime) {
+                    ->where('start_date', '<=', $today_str)
+                    ->where(function ($q) use ($yesterday_str) {
                         $q->whereNull('end_date')
-                        ->orWhere('end_date', '>=', $shift_datetime);
+                        ->orWhere('end_date', '>=', $yesterday_str);
                     })
                     ->select('essentials_user_shifts.*', 's.holidays', 's.start_time', 's.end_time', 's.type')
                     ->get();
 
         foreach ($user_shifts as $shift) {
             $holidays = json_decode($shift->holidays, true);
-            //check if holiday
-            if (is_array($holidays) && in_array($day_string, $holidays)) {
+            $holidays = is_array($holidays) ? $holidays : [];
+
+            if ($shift->type == 'flexible_shift') {
+                $within_dates = $shift->start_date <= $today_str && (empty($shift->end_date) || $shift->end_date >= $today_str);
+                $day_string = strtolower($now->format('l'));
+                if ($within_dates && !in_array($day_string, $holidays)) {
+                    return $shift->essentials_shift_id;
+                }
                 continue;
             }
 
-            //Check allocated shift time
-            if ((!empty($shift->start_time) && \Carbon::parse($shift->start_time)->between($clock_in_start, $clock_in_end)) || $shift->type == 'flexible_shift') {
-                return $shift->essentials_shift_id;
+            if (empty($shift->start_time)) {
+                continue;
+            }
+
+            // Check today's shift window, and yesterday's window if the shift spans midnight
+            $is_overnight = !empty($shift->end_time) && $shift->end_time <= $shift->start_time;
+            $candidate_dates = $is_overnight
+                ? [$now->copy()->startOfDay(), $now->copy()->subDay()->startOfDay()]
+                : [$now->copy()->startOfDay()];
+
+            foreach ($candidate_dates as $shift_day) {
+                $shift_day_str = $shift_day->format('Y-m-d');
+                if ($shift->start_date > $shift_day_str || (!empty($shift->end_date) && $shift->end_date < $shift_day_str)) {
+                    continue;
+                }
+
+                $day_string = strtolower($shift_day->format('l'));
+                if (in_array($day_string, $holidays)) {
+                    continue;
+                }
+
+                $shift_start = \Carbon::parse($shift_day_str . ' ' . $shift->start_time);
+                if (!empty($shift->end_time)) {
+                    $shift_end = \Carbon::parse($shift_day_str . ' ' . $shift->end_time);
+                    if ($shift_end->lte($shift_start)) {
+                        $shift_end->addDay();
+                    }
+                } else {
+                    $shift_end = $shift_start->copy()->addMinutes($grace_after_checkin);
+                }
+
+                $window_start = $shift_start->copy()->subMinutes($grace_before_checkin);
+                $grace_end = $shift_start->copy()->addMinutes($grace_after_checkin);
+                $window_end = $grace_end->gt($shift_end) ? $grace_end : $shift_end;
+
+                if ($now->between($window_start, $window_end)) {
+                    return $shift->essentials_shift_id;
+                }
             }
         }
 
-        return $shift_id;
+        return null;
     }
 
     /**
@@ -258,21 +334,26 @@ class EssentialsUtil extends Util
     public function canClockOut($clock_in, $settings, $clock_out_time = null)
     {
         $shift = Shift::find($clock_in->essentials_shift_id);
-        if (empty($shift->end_time)) {
+        if (empty($shift) || empty($shift->end_time) || $shift->type == 'flexible_shift') {
             return true;
         }
 
+        $now = empty($clock_out_time) ? \Carbon::now() : \Carbon::parse($clock_out_time);
         $grace_before_checkout = !empty($settings['grace_before_checkout']) ? (int) $settings['grace_before_checkout'] : 0;
-        $grace_after_checkout = !empty($settings['grace_after_checkout']) ? (int) $settings['grace_after_checkout'] : 0;
-        $clock_out_start =  empty($clock_out_time) ? \Carbon::now()->subMinutes($grace_before_checkout) : \Carbon::parse($clock_out_time)->subMinutes($grace_before_checkout);
 
-        $clock_out_end = empty($clock_out_time) ? \Carbon::now()->addMinutes($grace_after_checkout) : \Carbon::parse($clock_out_time)->addMinutes($grace_after_checkout);
+        $clock_in_dt = \Carbon::parse($clock_in->clock_in_time);
+        $shift_date_str = $clock_in_dt->format('Y-m-d');
+        $shift_end = \Carbon::parse($shift_date_str . ' ' . $shift->end_time);
 
-        if ((\Carbon::parse($shift->end_time)->between($clock_out_start, $clock_out_end)) || $shift->type == 'flexible_shift') {
-            return true;
-        } else {
-            return false;
+        if (!empty($shift->start_time)) {
+            $shift_start = \Carbon::parse($shift_date_str . ' ' . $shift->start_time);
+            // For overnight shifts, shift_end is next day unless clock-in happened after midnight
+            if ($shift_end->lte($shift_start) && $clock_in_dt->format('H:i:s') >= $shift->end_time) {
+                $shift_end->addDay();
+            }
         }
+
+        return $now->gte($shift_end->copy()->subMinutes($grace_before_checkout));
     }
 
     public function clockin($data, $essentials_settings)

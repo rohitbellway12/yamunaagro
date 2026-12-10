@@ -2,8 +2,10 @@
 
 namespace Modules\Essentials\Http\Controllers;
 
+use App\Business;
 use App\User;
 use App\Utils\ModuleUtil;
+use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -208,13 +210,38 @@ class EssentialsLeaveController extends Controller
             $input['start_date'] = $this->moduleUtil->uf_date($input['start_date']);
             $input['end_date'] = $this->moduleUtil->uf_date($input['end_date']);
 
-            DB::beginTransaction();
-            if (auth()->user()->can('essentials.crud_all_leave') && !empty($request->input('employees'))) {
-                foreach ($request->input('employees') as $user_id) {
-                    $this->__addLeave($input, $user_id);
+            $start_date = Carbon::parse($input['start_date'])->startOfDay();
+            $end_date = Carbon::parse($input['end_date'])->startOfDay();
+            if ($end_date->lt($start_date)) {
+                return [
+                    'success' => false,
+                    'msg' => 'End date must be on or after start date.',
+                ];
+            }
+
+            $target_user_ids = ($can_crud_all_leave && !empty($request->input('employees')))
+                ? $request->input('employees')
+                : [request()->session()->get('user.id')];
+
+            foreach ($target_user_ids as $target_user_id) {
+                $limit_error = $this->validateLeaveLimit(
+                    $business_id,
+                    (int) $target_user_id,
+                    (int) $input['essentials_leave_type_id'],
+                    $start_date,
+                    $end_date
+                );
+                if ($limit_error !== null) {
+                    return [
+                        'success' => false,
+                        'msg' => $limit_error,
+                    ];
                 }
-            } else {
-                $this->__addLeave($input);
+            }
+
+            DB::beginTransaction();
+            foreach ($target_user_ids as $user_id) {
+                $this->__addLeave($input, $user_id);
             }
             
             DB::commit();
@@ -252,6 +279,126 @@ class EssentialsLeaveController extends Controller
         $admins = $this->moduleUtil->get_admins($input['business_id']);
 
         \Notification::send($admins, new NewLeaveNotification($leave));
+    }
+
+    /**
+     * Validate that applying for a leave does not exceed the leave type's
+     * max_leave_count within its configured leave_count_interval.
+     *
+     * @param  int  $business_id
+     * @param  int  $user_id
+     * @param  int  $leave_type_id
+     * @param  \Carbon\Carbon  $start_date
+     * @param  \Carbon\Carbon  $end_date
+     * @return string|null Error message if limit exceeded, otherwise null
+     */
+    private function validateLeaveLimit($business_id, $user_id, $leave_type_id, Carbon $start_date, Carbon $end_date)
+    {
+        $leave_type = EssentialsLeaveType::where('business_id', $business_id)->find($leave_type_id);
+        if (empty($leave_type) || empty($leave_type->max_leave_count) || (int) $leave_type->max_leave_count <= 0) {
+            return null;
+        }
+
+        $max_days = (int) $leave_type->max_leave_count;
+        $interval = $leave_type->leave_count_interval;
+        $periods = $this->buildLimitPeriods($business_id, $start_date, $end_date, $interval);
+
+        $existing_leaves = EssentialsLeave::where('business_id', $business_id)
+            ->where('user_id', $user_id)
+            ->where('essentials_leave_type_id', $leave_type_id)
+            ->where('status', '!=', 'cancelled')
+            ->get(['start_date', 'end_date']);
+
+        foreach ($periods as $period) {
+            $req_days = $this->countOverlapDays($start_date, $end_date, $period['start'], $period['end']);
+            if ($req_days <= 0) {
+                continue;
+            }
+
+            $used_days = 0;
+            foreach ($existing_leaves as $leave) {
+                $l_start = Carbon::parse($leave->start_date)->startOfDay();
+                $l_end = Carbon::parse($leave->end_date)->startOfDay();
+                $used_days += $this->countOverlapDays($l_start, $l_end, $period['start'], $period['end']);
+            }
+
+            if (($used_days + $req_days) > $max_days) {
+                $user = User::find($user_id);
+                $user_name = !empty($user) ? trim($user->user_full_name) : 'Employee';
+                $remaining = max(0, $max_days - $used_days);
+                $period_label = !empty($period['label']) ? " ({$period['label']})" : '';
+
+                return "{$user_name} cannot apply for {$req_days} day(s) of {$leave_type->leave_type}{$period_label}. Max allowed: {$max_days} day(s), already used/pending: {$used_days} day(s), remaining: {$remaining} day(s).";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Build the date periods to check based on leave_count_interval.
+     */
+    private function buildLimitPeriods($business_id, Carbon $start_date, Carbon $end_date, $interval)
+    {
+        if ($interval == 'month') {
+            $periods = [];
+            $cursor = $start_date->copy()->startOfMonth();
+            $limit = $end_date->copy()->startOfMonth();
+            while ($cursor->lte($limit)) {
+                $periods[] = [
+                    'start' => $cursor->copy()->startOfMonth(),
+                    'end' => $cursor->copy()->endOfMonth()->startOfDay(),
+                    'label' => $cursor->format('M Y'),
+                ];
+                $cursor->addMonthNoOverflow();
+            }
+            return $periods;
+        }
+
+        if ($interval == 'year') {
+            $fy_start_month = (int) (Business::where('id', $business_id)->value('fy_start_month') ?: 1);
+            $periods = [];
+            $seen = [];
+            $cursor = $start_date->copy()->startOfMonth();
+            $limit = $end_date->copy()->startOfMonth();
+
+            while ($cursor->lte($limit)) {
+                $fy_start_year = ($cursor->month < $fy_start_month) ? ($cursor->year - 1) : $cursor->year;
+                if (!isset($seen[$fy_start_year])) {
+                    $seen[$fy_start_year] = true;
+                    $fy_start = Carbon::create($fy_start_year, $fy_start_month, 1)->startOfDay();
+                    $fy_end = $fy_start->copy()->addYear()->subDay()->startOfDay();
+                    $periods[] = [
+                        'start' => $fy_start,
+                        'end' => $fy_end,
+                        'label' => 'FY ' . $fy_start->format('Y') . '-' . $fy_end->format('y'),
+                    ];
+                }
+                $cursor->addMonthNoOverflow();
+            }
+            return $periods;
+        }
+
+        return [[
+            'start' => null,
+            'end' => null,
+            'label' => null,
+        ]];
+    }
+
+    /**
+     * Count inclusive days overlapping between [a_start, a_end] and optional [b_start, b_end].
+     */
+    private function countOverlapDays(Carbon $a_start, Carbon $a_end, ?Carbon $b_start, ?Carbon $b_end)
+    {
+        $start = ($b_start && $b_start->gt($a_start)) ? $b_start : $a_start;
+        $end = ($b_end && $b_end->lt($a_end)) ? $b_end : $a_end;
+
+        if ($end->lt($start)) {
+            return 0;
+        }
+
+        return $start->diffInDays($end) + 1;
     }
 
     /**

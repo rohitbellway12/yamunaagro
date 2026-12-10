@@ -1,190 +1,151 @@
 @extends('layouts.app')
-@section('title', __('lang_v1.brokers'))
+@section('title', __('lang_v1.brokers') . ' - Create')
 
 @section('content')
-    <div class="tw-w-30 tw-mx-20 tw-px-4 tw-mt-4">
-        <!-- Content Header (Page header) -->
-        <section class="content-header tw-relative tw-overflow-hidden tw-bg-white tw-rounded-lg tw-shadow-sm tw-p-3 tw-mb-3 tw-border tw-border-gray-200  tw-h-14 tw-w-28">
-            <div class="tw-absolute tw-inset-0 tw-bg-gradient-to-br tw-from-blue-50 tw-to-white tw-opacity-50"></div>
-            <div class="tw-absolute tw-top-0 tw-right-0 tw-w-24 tw-h-24 tw-bg-blue-500 tw-rounded-full tw-filter tw-blur-xl tw-opacity-10 tw-transform tw-translate-x-1/2 tw--translate-y-1/2"></div>
-            <div class="tw-relative tw-z-10 tw-w-full">
-                <div class="tw-flex tw-items-center tw-justify-between">
-                    <div>
-                        <div class="tw-flex tw-items-center tw-gap-1">
-                            <div class="tw-p-0.5 tw-bg-blue-100 tw-rounded">
-                                <i class="fa fa-user-plus tw-text-blue-600 tw-text-xs"></i>
-                            </div>
-                            <div class="tw-flex tw-items-center tw-gap-2">
-                                <h1 class="tw-text-base md:tw-text-xl tw-font-bold tw-text-gray-800">
-                                    @lang('lang_v1.brokers')
-                                </h1>
-                                <p class="tw-text-gray-600 tw-text-xs tw-border-l tw-border-gray-300 tw-pl-2">
-                                    @lang('Create New Broker')
-                                </p>
-                            </div>
-                        </div>
+<section class="content-header">
+    <div class="row">
+        <div class="col-md-6">
+            <h1>@lang('lang_v1.brokers')
+                <small>Create New Broker</small>
+            </h1>
+        </div>
+        <div class="col-md-6 text-right" style="margin-top: 10px;">
+            <a href="{{ route('broker.index') }}" class="btn btn-default">
+                <i class="fa fa-arrow-left"></i> Back to Brokers
+            </a>
+        </div>
+    </div>
+</section>
+
+<section class="content">
+    @component('components.widget', ['class' => 'box-primary', 'title' => 'Broker Details'])
+        <form action="{{ action([\App\Http\Controllers\BrokerController::class, 'store']) }}" method="POST" id="broker_addform">
+            @csrf
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="full_name"><i class="fa fa-user text-muted"></i> Full Name:*</label>
+                        <input type="text" name="name" id="full_name" class="form-control" placeholder="Enter Full Name" required>
                     </div>
-                   
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="broker_id"><i class="fa fa-id-badge text-muted"></i> Broker ID:</label>
+                        <input type="text" name="broker_id" id="broker_id" class="form-control" placeholder="Leave empty to auto-generate (e.g., BO0001)">
+                        <p class="help-block">@lang('lang_v1.leave_empty_to_autogenerate')</p>
+                    </div>
                 </div>
             </div>
-        </section>
 
-        <!-- Main content -->
-        <section class="content">
-            <div class="tw-bg-white tw-rounded-lg tw-shadow-lg tw-p-6 md:tw-p-8">
-                <form class="form" action="{{action([\App\Http\Controllers\BrokerController::class, 'store'])}}" id="broker_addform">
-                    <div class="tw-flex tw-flex-wrap tw--mx-3">
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-user tw-text-gray-400"></i>
-                                    <label for="full_name" class="tw-text-sm tw-font-medium tw-text-gray-700">Full Name</label>
-                                </div>
-                                <input type="text" name="name" id="full_name" placeholder="Enter Name" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-map-marker tw-text-gray-400"></i>
-                                    <label for="city" class="tw-text-sm tw-font-medium tw-text-gray-700">City</label>
-                                </div>
-                                <input type="text" name="city" id="city" placeholder="Enter city" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-envelope tw-text-gray-400"></i>
-                                    <label for="email" class="tw-text-sm tw-font-medium tw-text-gray-700">Email</label>
-                                </div>
-                                <input type="email" name="email" id="email" placeholder="Enter email" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-phone tw-text-gray-400"></i>
-                                    <label for="mobile_number" class="tw-text-sm tw-font-medium tw-text-gray-700">Mobile Number</label>
-                                </div>
-                                <input type="number" name="mobile_number" id="mobile_number" placeholder="Enter mobile number" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors number_input">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-phone-square tw-text-gray-400"></i>
-                                    <label for="alt_mobile_number" class="tw-text-sm tw-font-medium tw-text-gray-700">Alternate Mobile Number</label>
-                                </div>
-                                <input type="number" name="alt_mobile_number" id="alt_mobile_number" placeholder="Enter number" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors number_input">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-id-card tw-text-gray-400"></i>
-                                    <label for="pan_number" class="tw-text-sm tw-font-medium tw-text-gray-700">PAN Number</label>
-                                </div>
-                                <input type="text" name="pan_number" id="pan_number" placeholder="Enter PAN-Number" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-university tw-text-gray-400"></i>
-                                    <label for="bank_name" class="tw-text-sm tw-font-medium tw-text-gray-700">Bank Name</label>
-                                </div>
-                                <input type="text" name="bank_name" id="bank_name" placeholder="Enter Bank Name" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-credit-card tw-text-gray-400"></i>
-                                    <label for="account_number" class="tw-text-sm tw-font-medium tw-text-gray-700">Account Number</label>
-                                </div>
-                                <input type="text" name="account_number" id="account_number" placeholder="Enter Account Number" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-money tw-text-gray-400"></i>
-                                    <label for="brokerage_per_ton" class="tw-text-sm tw-font-medium tw-text-gray-700">Brokerage Per Ton (₹)</label>
-                                </div>
-                                <input type="number" step="0.01" name="brokerage_per_ton" id="brokerage_per_ton" placeholder="0.00" 
-                                    class="tw-w-full tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors">
-                            </div>
-                        </div>
-
-                        <div class="tw-w-full md:tw-w-1/2 tw-px-3 tw-mb-6">
-                            <div class="form-group">
-                                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-                                    <i class="fa fa-id-badge tw-text-gray-400"></i>
-                                    <label for="broker_id" class="tw-text-sm tw-font-medium tw-text-gray-700">Broker ID</label>
-                                </div>
-                                <div class="tw-flex tw-items-center">
-                                    <input type="text" name="broker_id" id="broker_id" placeholder="Enter Broker ID" 
-                                        class="tw-w-1/3 tw-px-4 tw-py-2 tw-border tw-border-gray-300 tw-rounded-md tw-focus:ring-2 tw-focus:ring-blue-500 tw-focus:border-blue-500 tw-transition-colors number_input tw-bg-white">
-                                    <div class="tw-flex-1 tw-flex tw-justify-center">
-                                        <button type="submit" 
-                                            class="tw-bg-blue-600 hover:tw-bg-blue-700 tw-text-white tw-font-semibold tw-py-3 tw-px-10 tw-rounded-lg tw-transition-all tw-duration-300 tw-shadow-md hover:tw-shadow-lg tw-flex tw-items-center tw-gap-2 tw-justify-center hover:tw-scale-105 tw-transform tw-border tw-border-blue-500 tw-min-w-[120px]">
-                                            <i class="fa fa-save tw-text-base"></i>
-                                            <span class="tw-text-base">@lang('messages.save')</span>
-                                        </button>
-                                    </div>
-                                    <div class="tw-w-1/3"></div>
-                                </div>
-                                <p class="tw-mt-2 tw-text-sm tw-text-gray-500">
-                                    @lang('lang_v1.leave_empty_to_autogenerate')
-                                </p>
-                            </div>
-                        </div>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="mobile_number"><i class="fa fa-phone text-muted"></i> Mobile Number:</label>
+                        <input type="text" name="mobile_number" id="mobile_number" class="form-control" placeholder="Enter Mobile Number">
                     </div>
-                </form>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="alt_mobile_number"><i class="fa fa-phone-square text-muted"></i> Alternate Mobile Number:</label>
+                        <input type="text" name="alt_mobile_number" id="alt_mobile_number" class="form-control" placeholder="Enter Alternate Mobile Number">
+                    </div>
+                </div>
             </div>
-        </section>
-    </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="email"><i class="fa fa-envelope text-muted"></i> Email:</label>
+                        <input type="email" name="email" id="email" class="form-control" placeholder="Enter Email Address">
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="city"><i class="fa fa-map-marker text-muted"></i> City:</label>
+                        <input type="text" name="city" id="city" class="form-control" placeholder="Enter City">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="pan_number"><i class="fa fa-id-card text-muted"></i> PAN Number:</label>
+                        <input type="text" name="pan_number" id="pan_number" class="form-control" placeholder="Enter PAN Number">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="bank_name"><i class="fa fa-university text-muted"></i> Bank Name:</label>
+                        <input type="text" name="bank_name" id="bank_name" class="form-control" placeholder="Enter Bank Name">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <label for="account_number"><i class="fa fa-credit-card text-muted"></i> Account Number:</label>
+                        <input type="text" name="account_number" id="account_number" class="form-control" placeholder="Enter Account Number">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="brokerage_per_ton"><i class="fa fa-money text-muted"></i> Brokerage Per Ton (₹):</label>
+                        <input type="number" step="0.01" min="0" name="brokerage_per_ton" id="brokerage_per_ton" class="form-control" placeholder="0.00">
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+            <div class="row">
+                <div class="col-md-12 text-right">
+                    <a href="{{ route('broker.index') }}" class="btn btn-default">Cancel</a>
+                    <button type="submit" id="save_broker_btn" class="btn btn-primary">
+                        <i class="fa fa-save"></i> @lang('messages.save')
+                    </button>
+                </div>
+            </div>
+        </form>
+    @endcomponent
+</section>
 @stop
 
 @section('javascript')
-<script>
-    $('#broker_addform').on('submit', function(e) {
-        e.preventDefault();
+<script type="text/javascript">
+    $(document).ready(function() {
+        $('#broker_addform').on('submit', function(e) {
+            e.preventDefault();
+            var btn = $('#save_broker_btn');
+            btn.attr('disabled', true);
 
-        var formData = $(this).serialize();
-         
-        $.ajax({
-            url: $(this).attr('action'),
-            method: 'POST',
-            data: formData,
-            success: function(response) {
-                if (response.success == true) {
-                    toastr.success(response.data);
-                } else {
-                    toastr.error(response.data);
+            $.ajax({
+                url: $(this).attr('action'),
+                method: 'POST',
+                dataType: 'json',
+                data: $(this).serialize(),
+                success: function(response) {
+                    if (response.success == true) {
+                        toastr.success(response.data);
+                        setTimeout(function() {
+                            window.location.href = "{{ route('broker.index') }}";
+                        }, 600);
+                    } else {
+                        btn.attr('disabled', false);
+                        toastr.error(response.data || 'Failed to add broker.');
+                    }
+                },
+                error: function(xhr) {
+                    btn.attr('disabled', false);
+                    var msg = 'An error occurred while adding the broker.';
+                    if (xhr.responseJSON && xhr.responseJSON.data) {
+                        msg = xhr.responseJSON.data;
+                    } else if (xhr.responseJSON && xhr.responseJSON.message) {
+                        msg = xhr.responseJSON.message;
+                    }
+                    toastr.error(msg);
                 }
-            },
-            error: function(xhr) {
-                toastr.error(xhr);
-                toastr.error('An error occurred while adding the broker.');
-            }
+            });
         });
     });
 </script>

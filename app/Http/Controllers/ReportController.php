@@ -4353,7 +4353,59 @@ class ReportController extends Controller
 
         $brokers = \App\Broker::where('business_id', $business_id)->pluck('name', 'id');
 
-        $ledger = [];
+        $now = \Carbon\Carbon::now();
+        $currentFyStartYear = $now->month >= 4 ? $now->year : $now->year - 1;
+        $currentFy = $currentFyStartYear . '-' . ($currentFyStartYear + 1);
+
+        $minFyStartYear = $currentFyStartYear;
+        $maxFyStartYear = $currentFyStartYear;
+
+        $purchaseBounds = Transaction::where('business_id', $business_id)
+            ->where('type', 'purchase')
+            ->whereNotNull('broker_id')
+            ->selectRaw('MIN(transaction_date) as min_date, MAX(transaction_date) as max_date')
+            ->first();
+
+        $paymentBounds = \App\BrokerPayment::where('business_id', $business_id)
+            ->selectRaw('MIN(payment_date) as min_date, MAX(payment_date) as max_date')
+            ->first();
+
+        foreach ([$purchaseBounds->min_date ?? null, $purchaseBounds->max_date ?? null, $paymentBounds->min_date ?? null, $paymentBounds->max_date ?? null] as $boundDate) {
+            if (!empty($boundDate)) {
+                $dt = \Carbon\Carbon::parse($boundDate);
+                $fyYear = $dt->month >= 4 ? $dt->year : $dt->year - 1;
+                $minFyStartYear = min($minFyStartYear, $fyYear);
+                $maxFyStartYear = max($maxFyStartYear, $fyYear);
+            }
+        }
+
+        $financialYears = [];
+        for ($yr = $maxFyStartYear; $yr >= $minFyStartYear; $yr--) {
+            $key = $yr . '-' . ($yr + 1);
+            $financialYears[$key] = 'FY ' . $key . ' (01 Apr ' . $yr . ' - 31 Mar ' . ($yr + 1) . ')';
+        }
+        $financialYears['all'] = 'All Financial Years';
+
+        $financial_year = $request->get('financial_year', $currentFy);
+        $fyStartDate = null;
+        $fyEndDate = null;
+
+        if ($financial_year !== 'all') {
+            if (!preg_match('/^(\d{4})-(\d{4})$/', (string) $financial_year, $matches) || (int) $matches[2] !== (int) $matches[1] + 1) {
+                $financial_year = $currentFy;
+                $fyStartYear = $currentFyStartYear;
+            } else {
+                $fyStartYear = (int) $matches[1];
+                if (!isset($financialYears[$financial_year])) {
+                    $financialYears[$financial_year] = 'FY ' . $financial_year . ' (01 Apr ' . $fyStartYear . ' - 31 Mar ' . ($fyStartYear + 1) . ')';
+                }
+            }
+
+            $fyStartDate = \Carbon\Carbon::create($fyStartYear, 4, 1, 0, 0, 0)->toDateTimeString();
+            $fyEndDate = \Carbon\Carbon::create($fyStartYear + 1, 3, 31, 23, 59, 59)->toDateTimeString();
+        }
+
+        $ledger = collect();
         $broker = null;
 
         if (!empty($broker_id)) {
@@ -4361,10 +4413,16 @@ class ReportController extends Controller
 
             // Fetch Brokerage (Credits) based on accepted (received) purchases and their quantities
             $brokerageRate = (float)($broker->brokerage_per_ton ?? 0);
-            $brokerage = Transaction::where('transactions.business_id', $business_id)
+            $brokerageQuery = Transaction::where('transactions.business_id', $business_id)
                 ->where('transactions.broker_id', $broker_id)
                 ->where('transactions.type', 'purchase')
-                ->where('transactions.status', 'received')
+                ->where('transactions.status', 'received');
+
+            if (!empty($fyStartDate) && !empty($fyEndDate)) {
+                $brokerageQuery->whereBetween('transactions.transaction_date', [$fyStartDate, $fyEndDate]);
+            }
+
+            $brokerage = $brokerageQuery
                 ->leftJoin('purchase_lines', 'transactions.id', '=', 'purchase_lines.transaction_id')
                 ->groupBy('transactions.id', 'transactions.transaction_date', 'transactions.ref_no')
                 ->select(
@@ -4378,7 +4436,14 @@ class ReportController extends Controller
                 ->get();
 
             // Fetch Payments (Debits)
-            $payments = \App\BrokerPayment::where('broker_id', $broker_id)
+            $paymentsQuery = \App\BrokerPayment::where('business_id', $business_id)
+                ->where('broker_id', $broker_id);
+
+            if (!empty($fyStartDate) && !empty($fyEndDate)) {
+                $paymentsQuery->whereBetween('payment_date', [$fyStartDate, $fyEndDate]);
+            }
+
+            $payments = $paymentsQuery
                 ->select(
                     'payment_date as date',
                     DB::raw("'' as ref_no"),
@@ -4390,7 +4455,7 @@ class ReportController extends Controller
                 ->get();
 
             $merged = $brokerage->concat($payments);
-            $ledger = $merged->sortBy('date');
+            $ledger = $merged->sortBy('date')->values();
 
             // Calculate running balance
             $balance = 0;
@@ -4404,6 +4469,6 @@ class ReportController extends Controller
             }
         }
 
-        return view('report.broker_ledger', compact('brokers', 'ledger', 'broker', 'broker_id'));
+        return view('report.broker_ledger', compact('brokers', 'ledger', 'broker', 'broker_id', 'financialYears', 'financial_year', 'fyStartDate', 'fyEndDate'));
     }
 }

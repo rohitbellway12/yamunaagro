@@ -142,14 +142,17 @@ class ManageUserController extends Controller
 
             event(new UserCreatedOrModified($user, 'added'));
             if ($request->has('dependent_name') && $request->has('dependent_relation')) {
-                $dependents = $request->input('dependent_name');
-                $relations = $request->input('dependent_relation');
+                $dependents = array_slice((array) $request->input('dependent_name'), 0, 15);
+                $relations = (array) $request->input('dependent_relation');
     
                 foreach ($dependents as $index => $dependent_name) {
+                    if (trim((string) $dependent_name) === '') {
+                        continue;
+                    }
                     \DB::table('family_details')->insert([
                         'user_id' => $user->id,
                         'dependent_name' => $dependent_name,
-                        'relation' => $relations[$index],
+                        'relation' => $relations[$index] ?? '',
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);

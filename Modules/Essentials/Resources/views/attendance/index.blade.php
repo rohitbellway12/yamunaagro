@@ -123,8 +123,14 @@
                                     {!! Form::text('date_range', null, ['placeholder' => __('lang_v1.select_a_date_range'), 'class' => 'form-control', 'readonly']); !!}
                                 </div>
                             </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    {!! Form::label('clock_status', __('sale.status') . ':') !!}
+                                    {!! Form::select('clock_status', ['active' => 'Currently Clocked In (Active)', 'completed' => 'Clocked Out'], null, ['class' => 'form-control select2', 'style' => 'width:100%', 'placeholder' => __('lang_v1.all')]); !!}
+                                </div>
+                            </div>
                             @can('essentials.crud_all_attendance')
-                            <div class="col-md-6 spacer">
+                            <div class="col-md-3 spacer">
                                 <button type="button" class="btn btn-primary btn-modal pull-right" data-href="{{action('\Modules\Essentials\Http\Controllers\AttendanceController@create')}}" data-container="#attendance_modal">
                                     <i class="fa fa-plus"></i>
                                     @lang( 'essentials::lang.add_latest_attendance' )
@@ -212,6 +218,9 @@
                         if ($('#employee_id').length) {
                             d.employee_id = $('#employee_id').val();
                         }
+                        if ($('#clock_status').length) {
+                            d.clock_status = $('#clock_status').val();
+                        }
                         if($('#date_range').val()) {
                             var start = $('#date_range').data('daterangepicker').startDate.format('YYYY-MM-DD');
                             var end = $('#date_range').data('daterangepicker').endDate.format('YYYY-MM-DD');
@@ -249,7 +258,7 @@
                 attendance_table.ajax.reload();
             });
 
-            $(document).on('change', '#employee_id, #date_range', function() {
+            $(document).on('change', '#employee_id, #date_range, #clock_status', function() {
                 attendance_table.ajax.reload();
             });
 

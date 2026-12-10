@@ -148,24 +148,35 @@
 
             $(document).on('submit', 'form#add_leave_form', function(e) {
                 e.preventDefault();
-                $(this).find('button[type="submit"]').attr('disabled', true);
-                var data = $(this).serialize();
+                var form = $(this);
+                var submit_btn = form.find('button[type="submit"]');
+                submit_btn.attr('disabled', true);
+                var data = form.serialize();
                 var ladda = Ladda.create(document.querySelector('.add-leave-btn'));
                 ladda.start();
                 $.ajax({
-                    method: $(this).attr('method'),
-                    url: $(this).attr('action'),
+                    method: form.attr('method'),
+                    url: form.attr('action'),
                     dataType: 'json',
                     data: data,
                     success: function(result) {
                         ladda.stop();
+                        submit_btn.attr('disabled', false);
                         if (result.success == true) {
                             $('div#add_leave_modal').modal('hide');
                             toastr.success(result.msg);
                             leaves_table.ajax.reload();
+                            if ($('#user_leave_summary').length) {
+                                get_leave_summary();
+                            }
                         } else {
                             toastr.error(result.msg);
                         }
+                    },
+                    error: function() {
+                        ladda.stop();
+                        submit_btn.attr('disabled', false);
+                        toastr.error(LANG.something_went_wrong || 'Something went wrong');
                     },
                 });
             });

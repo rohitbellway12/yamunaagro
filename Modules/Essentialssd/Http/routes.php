@@ -72,11 +72,13 @@ Route::group(['middleware' => ['web', 'authh', 'auth', 'SetSessionData', 'langua
             'AttendanceController@getUserAttendanceSummaryOvertime'
         );
 
+        Route::get('/payroll/{id}/print', 'PayrollController@printSlip');
         Route::resource('/payroll', 'PayrollController');
         Route::resource('/holiday', 'EssentialsHolidayController');
 
         Route::get('/bonus','BonusController@index')->name('bonus_list');
         Route::post('/bonus/add-bonus-to-payroll','BonusController@addBonustoPayroll');
+        Route::delete('/bonus/{id}','BonusController@destroy');
 
         Route::get('/shift/assign-users/{shift_id}', 'ShiftController@getAssignUsers');
         Route::post('/shift/assign-users', 'ShiftController@postAssignUsers');

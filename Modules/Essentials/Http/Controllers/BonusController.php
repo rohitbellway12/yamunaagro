@@ -2,26 +2,19 @@
 
 namespace Modules\Essentials\Http\Controllers;
 
-use App\Transaction;
+use App\Category;
 use App\User;
 use App\Utils\ModuleUtil;
-use DB;
-use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Illuminate\Routing\Controller;
-use Modules\Essentials\Notifications\PayrollNotification;
-use Modules\Essentials\Utils\EssentialsUtil;
-use Yajra\DataTables\Facades\DataTables;
-use App\Category;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Modules\Essentials\Entities\CustomBonus;
-use Modules\Essentials\Entities\Overtime;
+use Modules\Essentials\Utils\EssentialsUtil;
 
 class BonusController extends Controller
 {
     /**
      * All Utils instance.
-     *
      */
     protected $moduleUtil;
     protected $essentialsUtil;
@@ -29,7 +22,8 @@ class BonusController extends Controller
     /**
      * Constructor
      *
-     * @param ProductUtils $product
+     * @param ModuleUtil $moduleUtil
+     * @param EssentialsUtil $essentialsUtil
      * @return void
      */
     public function __construct(ModuleUtil $moduleUtil, EssentialsUtil $essentialsUtil)
@@ -37,140 +31,187 @@ class BonusController extends Controller
         $this->moduleUtil = $moduleUtil;
         $this->essentialsUtil = $essentialsUtil;
     }
-    // public function index(Request $request){
-    //     $users = User::all();
-    //    $business_id = auth()->user()->business_id;
 
-    //    $year = $request->input('year') ?? now()->year; // Filter by year, default to current year
-    //   $month = $request->input('month') ?? now()->month; // Filter by month, default to current month
-    //   $start_date = Carbon::createFromDate($year, $month, 1)->startOfMonth();
-    //   $end_date = Carbon::createFromDate($year, $month, 1)->endOfMonth();
-
-    //   $employees_with_working_days = [];
-
-    //  foreach ($users as $employee) {
-    //     // Calculate total working days based on 8 hours/day
-    //     $total_working_days = $this->essentialsUtil->calculateTotalWorkingDays($employee->id, $business_id, $start_date, $end_date);
-        
-    //     $total_bonus = $total_working_days * $employee->per_day_rate * ($employee->bonus_percent/100);
-    //     // Add the employee data and calculated working days to the array
-    //     $employees_with_working_days[] = [
-    //         'employee' => $employee,
-    //         'total_working_days' => $total_working_days,
-    //         'total_bonus' => $total_bonus,
-    //     ];
-    //    }
-    //     return view('essentials::bonus.index',compact('employees_with_working_days', 'year', 'month','total_bonus'));
-    // }
+    /**
+     * Display bonus calculation for employees and bonuses already added to payroll.
+     */
     public function index(Request $request)
     {
         $business_id = auth()->user()->business_id;
-    
-        // Get the input values for the date range
-        $start_year = $request->input('start_year') ?? now()->year;
-        $end_year = $request->input('end_year') ?? now()->year;
-        $start_month = $request->input('start_month') ?? 1; // Default to January
-        $end_month = $request->input('end_month') ?? 12; // Default to December
-    
-        $employees_with_working_days = [];
-    
-        // Ensure the end year and month are not beyond the current year and month
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $current_year = now()->year;
         $current_month = now()->month;
-    
-        if ($end_year > $current_year || ($end_year == $current_year && $end_month > $current_month)) {
-            $end_year = $current_year;
-            $end_month = $current_month;
+
+        $start_year = (int) ($request->input('start_year') ?? $current_year);
+        $end_year = (int) ($request->input('end_year') ?? $current_year);
+        $start_month = (int) ($request->input('start_month') ?? 1);
+        $end_month = (int) ($request->input('end_month') ?? $current_month);
+
+        $start_month = max(1, min(12, $start_month));
+        $end_month = max(1, min(12, $end_month));
+
+        $period_start = Carbon::createFromDate($start_year, $start_month, 1)->startOfMonth();
+        $period_end = Carbon::createFromDate($end_year, $end_month, 1)->endOfMonth();
+        $max_end = now()->endOfMonth();
+
+        if ($period_end->gt($max_end)) {
+            $period_end = $max_end;
+            $end_year = $period_end->year;
+            $end_month = $period_end->month;
         }
-    
-        // Loop through the range of years
-        for ($year = $start_year; $year <= $end_year; $year++) {
-            // Determine the range of months for the current year
-            $month_start =  $start_month ;
-            $month_end =  $end_month;
-    
-            // Loop through the months
-            for ($month = $month_start; $month <= $month_end; $month++) {
-                // Calculate the start and end dates for the current month
-                $start_date = Carbon::createFromDate($year, $month, 1)->startOfMonth();
-                $end_date = Carbon::createFromDate($year, $month, 1)->endOfMonth();
-    
-                // Iterate through all employees
-                foreach (User::all() as $employee) {
-                    // Initialize totals for this employee
-                    if (!isset($employees_with_working_days[$employee->id])) {
-                        $employees_with_working_days[$employee->id] = [
-                            'employee' => $employee,
-                            'total_working_days' => 0,
-                            'total_bonus' => 0,
-                        ];
-                    }
-    
-                    // Calculate total working days for the employee in this month
-                    $working_days = $this->essentialsUtil->calculateTotalWorkingDays($employee->id, $business_id, $start_date, $end_date);
-    
-                    // Update the total working days for this employee
-                    $employees_with_working_days[$employee->id]['total_working_days'] += $working_days;
-    
-                    // Calculate the bonus only if there are working days
-                    if ($working_days > 0) {
-                        $employees_with_working_days[$employee->id]['total_bonus'] += $working_days * $employee->per_day_rate * ($employee->bonus_percent / 100);
-                    }
-                }
+
+        if ($period_start->gt($period_end)) {
+            $period_start = $period_end->copy()->startOfMonth();
+            $start_year = $period_start->year;
+            $start_month = $period_start->month;
+        }
+
+        $employees = User::where('business_id', $business_id)
+            ->user()
+            ->orderBy('first_name')
+            ->get();
+
+        $departments = Category::where('business_id', $business_id)
+            ->where('category_type', 'hrm_department')
+            ->pluck('name', 'id');
+
+        $added_bonuses = CustomBonus::join('users as u', 'u.id', '=', 'custom_bonus.employee_id')
+            ->where('u.business_id', $business_id)
+            ->select(
+                'custom_bonus.*',
+                'u.first_name',
+                'u.last_name',
+                'u.surname'
+            )
+            ->orderBy('custom_bonus.year', 'desc')
+            ->orderByRaw('CAST(custom_bonus.month AS UNSIGNED) DESC')
+            ->get();
+
+        $bonuses_by_emp = $added_bonuses->groupBy('employee_id');
+
+        $employees_with_working_days = [];
+        $summary_total_days = 0;
+        $summary_total_bonus = 0;
+        $summary_eligible_count = 0;
+
+        foreach ($employees as $employee) {
+            $working_days_str = $this->essentialsUtil->calculateTotalWorkingDays(
+                $employee->id,
+                $business_id,
+                $period_start,
+                $period_end
+            );
+            $working_days = (float) str_replace(',', '', $working_days_str);
+            $per_day_rate = (float) ($employee->per_day_rate ?? 0);
+            $bonus_percent = (float) ($employee->bonus_percent ?? 0);
+
+            $total_bonus = 0;
+            if ($working_days > 0 && $per_day_rate > 0 && $bonus_percent > 0) {
+                $total_bonus = round($working_days * $per_day_rate * ($bonus_percent / 100), 2);
             }
+
+            if ($per_day_rate > 0 && $bonus_percent > 0) {
+                $summary_eligible_count++;
+            }
+            $summary_total_days += $working_days;
+            $summary_total_bonus += $total_bonus;
+
+            $employees_with_working_days[] = [
+                'employee' => $employee,
+                'department' => $departments[$employee->essentials_department_id] ?? '--',
+                'total_working_days' => $working_days,
+                'per_day_rate' => $per_day_rate,
+                'bonus_percent' => $bonus_percent,
+                'total_bonus' => $total_bonus,
+                'added_records' => $bonuses_by_emp->get($employee->id, collect()),
+            ];
         }
-    
-        // Reset the array keys to be sequential
-        $employees_with_working_days = array_values($employees_with_working_days);
-    
-        return view('essentials::bonus.index', compact('employees_with_working_days', 'start_year', 'end_year', 'start_month', 'end_month'));
+
+        return view('essentials::bonus.index', compact(
+            'employees_with_working_days',
+            'added_bonuses',
+            'start_year',
+            'end_year',
+            'start_month',
+            'end_month',
+            'period_start',
+            'period_end',
+            'summary_total_days',
+            'summary_total_bonus',
+            'summary_eligible_count'
+        ));
     }
-    
-    
-    
-    
-    
-    
-    
+
+    /**
+     * Save calculated/custom bonus for a payroll month & year.
+     */
     public function addBonustoPayroll(Request $request)
     {
+        $business_id = auth()->user()->business_id;
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
 
         $request->validate([
             'employee_id' => 'required|exists:users,id',
             'payroll_month' => 'required|integer|min:1|max:12',
-            'payroll_year' => 'required|integer',
+            'payroll_year' => 'required|integer|min:2000|max:2100',
+            'total_bonus' => 'required|numeric|min:0.01',
         ]);
-   
-        $bonuspayroll = CustomBonus::where('employee_id',$request->employee_id)->where('year',$request->payroll_year)->where('month',$request->payroll_month)->first();
-        
-        if($bonuspayroll){
-            $output = ['success' => false,
-            'msg' => __('Bonus for this employee already exists in the payroll for this month and year!'),
-        ];
-            return $output;
-        }
-    
-        $employee = User::find($request->employee_id);
-        
-   
-    
-        // Store the bonus in the database (create a new record in the payroll table)
-        
-        CustomBonus::create([
-            'employee_id' => $request->employee_id,
-            'month' => $request->payroll_month,
-            'year' => $request->payroll_year,
-            'total_bonus' => $request->total_bonus,
 
+        $employee = User::where('business_id', $business_id)->findOrFail($request->employee_id);
+        $month_int = (int) $request->payroll_month;
+        $month_padded = str_pad($month_int, 2, '0', STR_PAD_LEFT);
+        $year_str = (string) ((int) $request->payroll_year);
+
+        $existing = CustomBonus::where('employee_id', $employee->id)
+            ->where('year', $year_str)
+            ->whereIn('month', [$month_padded, (string) $month_int])
+            ->first();
+
+        if ($existing) {
+            return [
+                'success' => false,
+                'msg' => 'Bonus for this employee already exists in payroll for ' . date('F', mktime(0, 0, 0, $month_int, 1)) . ' ' . $year_str . '.',
+            ];
+        }
+
+        CustomBonus::create([
+            'employee_id' => $employee->id,
+            'month' => $month_padded,
+            'year' => $year_str,
+            'total_bonus' => round((float) $request->total_bonus, 2),
         ]);
-    
-        // Return a response
-        $output = [
-            "success"=> true,
-            "msg"=> __('Bonus added to payroll successfully!'),
-          
+
+        return [
+            'success' => true,
+            'msg' => 'Bonus added to payroll successfully!',
         ];
-        return $output;
     }
-    
+
+    /**
+     * Delete a bonus entry from custom_bonus.
+     */
+    public function destroy($id)
+    {
+        $business_id = auth()->user()->business_id;
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        if (request()->ajax()) {
+            $deleted = CustomBonus::join('users as u', 'u.id', '=', 'custom_bonus.employee_id')
+                ->where('u.business_id', $business_id)
+                ->where('custom_bonus.id', $id)
+                ->delete();
+
+            return [
+                'success' => (bool) $deleted,
+                'msg' => $deleted ? __('lang_v1.deleted_success') : __('messages.something_went_wrong'),
+            ];
+        }
+    }
 }

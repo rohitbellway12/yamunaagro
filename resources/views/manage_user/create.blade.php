@@ -193,7 +193,8 @@
     <div class="col-md-4">
         <div class="form-group">
             <label>Dependent</label>
-            <input type="number" class="form-control input_number" min="0" id="dependent_people" oninput="generateFields(this.value)" >
+            <input type="number" class="form-control input_number" min="0" max="15" id="dependent_people" oninput="generateFields(this.value)" >
+            <small class="text-muted">Maximum 15 dependents allowed.</small>
         </div>
     </div>
     <div class="col-md-4">
@@ -225,9 +226,26 @@
   @stop
 @section('javascript')
 <script type="text/javascript">
-  function generateFields(number) {
+  function generateFields(value) {
+    const inputEl = document.getElementById('dependent_people');
     const container = document.getElementById('dependent_fields_container');
     container.innerHTML = ''; // Clear any existing input fields
+
+    if (value === '' || value === null) {
+        return;
+    }
+
+    let number = parseInt(value, 10);
+    if (isNaN(number) || number < 0) {
+        number = 0;
+        inputEl.value = 0;
+    } else if (number > 15) {
+        number = 15;
+        inputEl.value = 15;
+        if (typeof toastr !== 'undefined') {
+            toastr.warning('Maximum 15 dependents allowed.');
+        }
+    }
 
     for (let i = 1; i <= number; i++) {
         const div = document.createElement('div');

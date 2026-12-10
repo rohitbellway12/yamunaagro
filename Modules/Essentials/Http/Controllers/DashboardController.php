@@ -116,17 +116,23 @@ class DashboardController extends Controller
             }
         }
 
-        $todays_attendances = [];
+        $todays_attendances = collect();
+        $active_attendances_count = 0;
         if ($is_admin) {
             $todays_attendances = EssentialsAttendance::where('business_id', $business_id)
                                 ->whereDate('clock_in_time', \Carbon::now()->format('Y-m-d'))
                                 ->with(['employee'])
                                 ->orderBy('clock_in_time', 'asc')
                                 ->get();
+            $active_attendances_count = $todays_attendances->whereNull('clock_out_time')->count();
         }
 
+        $pending_leaves_count = EssentialsLeave::where('business_id', $business_id)
+                                ->where('status', 'pending')
+                                ->count();
+
         return view('essentials::dashboard.hrm_dashboard')
-                ->with(compact('users', 'departments', 'users_by_dept', 'todays_holidays', 'todays_leaves', 'upcoming_leaves', 'is_admin', 'users_leaves', 'upcoming_holidays', 'todays_attendances'));
+                ->with(compact('users', 'departments', 'users_by_dept', 'todays_holidays', 'todays_leaves', 'upcoming_leaves', 'is_admin', 'users_leaves', 'upcoming_holidays', 'todays_attendances', 'active_attendances_count', 'pending_leaves_count'));
     }
 
     /**

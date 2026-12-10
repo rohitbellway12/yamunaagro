@@ -2,152 +2,158 @@
 
 namespace Modules\Essentials\Http\Controllers;
 
-use App\Transaction;
 use App\User;
 use App\Utils\ModuleUtil;
-use DB;
-use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Illuminate\Routing\Controller;
-use Modules\Essentials\Notifications\PayrollNotification;
-use Modules\Essentials\Utils\EssentialsUtil;
-use Yajra\DataTables\Facades\DataTables;
-use App\Category;
 use Carbon\Carbon;
-use Modules\Essentials\Entities\CustomBonus;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Modules\Essentials\Entities\Loan;
-use Modules\Essentials\Entities\Overtime;
 
 class LoanController extends Controller
 {
-    //  public function index(){
-    //     $loans = Loan::all(); 
-    //     $totalLoan = 0;
-    //     $totalRepayment = 0;
-    //     foreach($loans as $loan){
-          
-    
-    //         foreach ($loans as $loan) {
-    //             if ($loan->type == 'loan') {
-    //                 $totalLoan += $loan->amount; // Sum up loan amounts
-    //             } elseif ($loan->type == 'repayment') {
-    //                 $totalRepayment += $loan->amount; // Sum up repayment amounts
-    //             }
-    //         }  
-    //     }
-    //     $employees =  User::where('id','!=',1)->get();
-    //     return view('essentials::loans.index', compact('loans','employees'));
-    //  }
-    public function index() {
-        // Fetch all loans and group them by employee
-        $loans = Loan::all();
+    protected $moduleUtil;
+
+    public function __construct(ModuleUtil $moduleUtil)
+    {
+        $this->moduleUtil = $moduleUtil;
+    }
+
+    public function index()
+    {
+        $business_id = request()->session()->get('user.business_id');
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $loans = Loan::join('users as u', 'u.id', '=', 'loans.employee_id')
+            ->where('u.business_id', $business_id)
+            ->select('loans.*')
+            ->get();
+
+        $employees_map = User::where('business_id', $business_id)
+            ->user()
+            ->get()
+            ->keyBy('id');
+
         $employeeLoanData = [];
-    
         foreach ($loans as $loan) {
-            // Initialize data for each employee if not already set
+            if (!$employees_map->has($loan->employee_id)) {
+                continue;
+            }
             if (!isset($employeeLoanData[$loan->employee_id])) {
                 $employeeLoanData[$loan->employee_id] = [
                     'totalLoan' => 0,
                     'totalRepayment' => 0,
                     'remainingLoan' => 0,
-                    'employee' => User::find($loan->employee_id) // Fetch employee details
+                    'employee' => $employees_map->get($loan->employee_id),
                 ];
             }
-    
-            // Accumulate total loan and repayment amounts
+
             if ($loan->type == 'loan') {
-                $employeeLoanData[$loan->employee_id]['totalLoan'] += $loan->amount;
+                $employeeLoanData[$loan->employee_id]['totalLoan'] += (float) $loan->amount;
             } elseif ($loan->type == 'repayment') {
-                $employeeLoanData[$loan->employee_id]['totalRepayment'] += $loan->amount;
+                $employeeLoanData[$loan->employee_id]['totalRepayment'] += (float) $loan->amount;
             }
         }
-    
-        // Calculate remaining loan for each employee
+
         foreach ($employeeLoanData as $employeeId => $data) {
             $employeeLoanData[$employeeId]['remainingLoan'] = $data['totalLoan'] - $data['totalRepayment'];
         }
-    
-        // Convert associative array to a regular array for the view
+
         $employeeLoans = array_values($employeeLoanData);
-        $employees =  User::where('id','!=',1)->get();
-        return view('essentials::loans.index', compact('employeeLoans','employees'));
+        $employees = $employees_map->values();
+
+        return view('essentials::loans.index', compact('employeeLoans', 'employees'));
     }
-    
 
-     public function store(Request $request)
-     {
-        try{
+    public function store(Request $request)
+    {
+        $business_id = request()->session()->get('user.business_id');
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
 
-     
-         $request->validate([
-             'employee_id' => 'required|exists:users,id',
-             'amount' => 'required|numeric|min:0',
-             'type' => 'required|in:loan,repayment',
-             'date' => 'required|date',
-         ]);
-            
-         $loan = new Loan();
-         $loan->employee_id = $request->employee_id;
-         $loan->amount = $request->amount;
-         $loan->type = $request->type;
-         $loan->date = Carbon::parse($request->date)->format('Y-m-d');
-         $loan->remark = $request->remark;
-         $loan->save();
-              $output=[
-                'success'=>true,
-                'msg' => __('Loan request submitted successfully'),
-              ];
-         return redirect()->back();  
-         }catch(\Exception $e){
+        try {
+            $request->validate([
+                'employee_id' => 'required|exists:users,id',
+                'amount' => 'required|numeric|min:0.01',
+                'type' => 'required|in:loan,repayment',
+                'date' => 'required|date',
+            ]);
+
+            $employee = User::where('business_id', $business_id)->findOrFail($request->employee_id);
+
+            $loan = new Loan();
+            $loan->employee_id = $employee->id;
+            $loan->amount = round((float) $request->amount, 2);
+            $loan->type = $request->type;
+            $loan->date = Carbon::parse($request->date)->format('Y-m-d');
+            $loan->remark = $request->remark;
+            $loan->save();
+
             $output = [
-                'success'=>false,
-                'msg' => __($e->getMessage()),
+                'success' => true,
+                'msg' => 'Loan entry saved successfully.',
+            ];
+        } catch (\Exception $e) {
+            $output = [
+                'success' => false,
+                'msg' => $e->getMessage(),
             ];
         }
-        return $output;
-     }
-    
-    //  public function getLoanBalance($employee_id)
-    //  {
-    //      $balance = Loan::selectRaw('
-    //              SUM(CASE WHEN type = "loan" THEN amount ELSE 0 END) AS total_loans,
-    //              SUM(CASE WHEN type = "repayment" THEN amount ELSE 0 END) AS total_repayments,
-    //              SUM(CASE WHEN type = "loan" THEN amount ELSE 0 END) - 
-    //              SUM(CASE WHEN type = "repayment" THEN amount ELSE 0 END) AS balance
-    //          ')
-    //          ->where('employee_id', $employee_id)
-    //          ->groupBy('employee_id')
-    //          ->first();
- 
-    //      return response()->json($balance);
-    //  }
-    public function getLoanEntries($id) {
-        $loans = Loan::where('employee_id', $id)->get(); // Fetch loans for the specified employee
 
-        // Calculate totals
-        $totalLoan = $loans->where('type', 'loan')->sum('amount');
-        $totalRepayment = $loans->where('type', 'repayment')->sum('amount');
+        if ($request->ajax()) {
+            return $output;
+        }
+
+        return redirect()->back()->with('status', $output);
+    }
+
+    public function getLoanEntries($id)
+    {
+        $business_id = request()->session()->get('user.business_id');
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $employee = User::where('business_id', $business_id)->findOrFail($id);
+        $loans = Loan::where('employee_id', $employee->id)
+            ->orderBy('date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        $totalLoan = (float) $loans->where('type', 'loan')->sum('amount');
+        $totalRepayment = (float) $loans->where('type', 'repayment')->sum('amount');
         $remainingLoan = $totalLoan - $totalRepayment;
-    
-        // Fetch employee details
-        $employee = User::find($id);
-    
+
         return response()->json([
             'loans' => $loans,
             'totalLoan' => $totalLoan,
             'totalRepayment' => $totalRepayment,
             'remainingLoan' => $remainingLoan,
-            'employee' => $employee
+            'employee' => $employee,
         ]);
     }
-    
-        public function Loanentrydelete($id){
-       
-        $loan = Loan::find($id);
-        $loan->delete();
-        $output =['success'=>true,'message'=>__('Loan entry deleted successfully')];
-        return $output;
 
+    public function Loanentrydelete($id)
+    {
+        $business_id = request()->session()->get('user.business_id');
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $loan = Loan::join('users as u', 'u.id', '=', 'loans.employee_id')
+            ->where('u.business_id', $business_id)
+            ->where('loans.id', $id)
+            ->select('loans.*')
+            ->firstOrFail();
+        $loan->delete();
+
+        $msg = __('lang_v1.deleted_success');
+        return [
+            'success' => true,
+            'msg' => $msg,
+            'message' => $msg,
+        ];
     }
-    
 }

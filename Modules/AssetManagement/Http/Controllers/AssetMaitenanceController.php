@@ -100,18 +100,20 @@ class AssetMaitenanceController extends Controller
                     $warranty = null;
 
                     $html = '';
-                    foreach ($row->asset->warranties as $w) {
-                        $start_date = \Carbon::parse($w->start_date);
-                        $end_date = \Carbon::parse($w->end_date);
-                        if ($now->between($start_date, $end_date)) {
-                            $warranty = $w;
+                    if (!empty($row->asset) && !empty($row->asset->warranties)) {
+                        foreach ($row->asset->warranties as $w) {
+                            $start_date = \Carbon::parse($w->start_date);
+                            $end_date = \Carbon::parse($w->end_date);
+                            if ($now->between($start_date, $end_date)) {
+                                $warranty = $w;
 
-                            $html = '<span class="label bg-green">' . __('assetmanagement::lang.in_warranty') . '</span><br>';
+                                $html = '<span class="label bg-green">' . __('assetmanagement::lang.in_warranty') . '</span><br>';
 
-                            $html .= '<small>' . $this->commonUtil->format_date($w->start_date) . ' ~ ' . $this->commonUtil->format_date($w->end_date) . '</br>'; 
-                            $html .= '(' . $now->diffInDays($end_date, false) . ' ' . __('assetmanagement::lang.days_left') . ') </small>';
+                                $html .= '<small>' . $this->commonUtil->format_date($w->start_date) . ' ~ ' . $this->commonUtil->format_date($w->end_date) . '</br>'; 
+                                $html .= '(' . $now->diffInDays($end_date, false) . ' ' . __('assetmanagement::lang.days_left') . ') </small>';
 
-                            break;
+                                break;
+                            }
                         }
                     }
 

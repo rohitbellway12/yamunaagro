@@ -2,6 +2,9 @@
 
 namespace Modules\Essentials\Http\Controllers;
 
+use App\Business;
+use App\BusinessLocation;
+use App\Category;
 use App\Transaction;
 use App\User;
 use App\Utils\ModuleUtil;
@@ -9,13 +12,12 @@ use DB;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
-use Modules\Essentials\Notifications\PayrollNotification;
-use Modules\Essentials\Utils\EssentialsUtil;
-use Yajra\DataTables\Facades\DataTables;
-use App\Category;
 use Modules\Essentials\Entities\CustomBonus;
 use Modules\Essentials\Entities\Loan;
 use Modules\Essentials\Entities\Overtime;
+use Modules\Essentials\Notifications\PayrollNotification;
+use Modules\Essentials\Utils\EssentialsUtil;
+use Yajra\DataTables\Facades\DataTables;
 
 class PayrollController extends Controller
 {
@@ -112,6 +114,7 @@ class PayrollController extends Controller
                                     <ul class="dropdown-menu dropdown-menu-right" role="menu">';
 
                         $html .= '<li><a href="#" data-href="' . action('\Modules\Essentials\Http\Controllers\PayrollController@show', [$row->id]) . '" data-container=".view_modal" class="btn-modal"><i class="fa fa-eye" aria-hidden="true"></i> ' . __("messages.view") . '</a></li>';
+                        $html .= '<li><a href="' . action('\Modules\Essentials\Http\Controllers\PayrollController@printSlip', [$row->id]) . '" target="_blank"><i class="fa fa-print" aria-hidden="true"></i> Print Salary Slip</a></li>';
 
                         if ($is_admin) {
                             $html .= '<li><a href="' . action('\Modules\Essentials\Http\Controllers\PayrollController@edit', [$row->id]) . '"><i class="fa fa-edit" aria-hidden="true"></i> ' . __("messages.edit") . '</a></li>';
@@ -182,6 +185,7 @@ class PayrollController extends Controller
 
         //check if payroll exists for the month year; If yes redirect to edit
         $payroll = Transaction::where('business_id', $business_id)
+                                ->where('type', 'payroll')
                                 ->where('expense_for', $employee_id)
                                 ->whereDate('transaction_date', $transaction_date)
                                 ->first();
@@ -193,22 +197,12 @@ class PayrollController extends Controller
             $start_date = $transaction_date;
             $end_date = \Carbon::parse($start_date)->lastOfMonth();
             $month_name = $end_date->format('F');
-            $total_work_duration =  $this->essentialsUtil->getTotalWorkDurationLimitedtoEightHours('hour', $employee_id, $business_id, $start_date, $end_date->format('Y-m-d'));
+            $total_work_duration = $this->essentialsUtil->getTotalWorkDurationLimitedtoEightHours('hour', $employee_id, $business_id, $start_date, $end_date->format('Y-m-d'));
             $total_work_durations = $this->essentialsUtil->getTotalWorkDuration('hour', $employee_id, $business_id, $start_date, $end_date->format('Y-m-d'));
-     
-            $total_work_minutes = $total_work_durations * 60;
 
-            // Define standard work duration as 8 hours (480 minutes)
-            $normal_work_minutes = 8 * 60;
-        
-            // Calculate overtime in minutes
-            $overtime_minutes = max($total_work_minutes - $normal_work_minutes, 0);
-        
-            // Convert overtime from minutes to hours (with decimal places)
-            $overtime_hours = round($overtime_minutes / 60, 2);
-        
-            // If overtime is less than zero, set it to 0
-            $overtime_hours = $overtime_hours > 0 ? $overtime_hours : 0;
+            $regular_hours = (float) str_replace(',', '', (string) $total_work_duration);
+            $actual_hours = (float) str_replace(',', '', (string) $total_work_durations);
+            $overtime_hours = max(round($actual_hours - $regular_hours, 2), 0);
             $allowances_and_deductions = $this->essentialsUtil->getEmployeeAllowancesAndDeductions($business_id, $employee_id, $start_date, $end_date);
             $allowances = [];
             $deductions = [];
@@ -226,10 +220,11 @@ class PayrollController extends Controller
                 }
             }
 
+            $month_int = (int) $month;
             $bonus = CustomBonus::where('employee_id', $employee_id)
-            ->where('month', $month)
-            ->where('year', $year)
-            ->first();
+                ->whereIn('month', [$month, (string) $month_int, str_pad($month_int, 2, '0', STR_PAD_LEFT)])
+                ->where('year', $year)
+                ->first();
             $loans = Loan::where('employee_id', $employee_id)->get(); // Fetch loans for the specified employee
 
             // Calculate totals
@@ -318,7 +313,7 @@ class PayrollController extends Controller
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
-            dd("File:" . $e->getFile(). "Line:" . $e->getLine(). "Message:" . $e->getMessage());
+            \Log::emergency("File:" . $e->getFile(). "Line:" . $e->getLine(). "Message:" . $e->getMessage());
             
             $output = ['success' => false,
                             'msg' => __("messages.something_went_wrong")
@@ -380,25 +375,137 @@ class PayrollController extends Controller
      */
     public function show($id)
     {
+        $details = $this->getPayrollSlipData($id);
+
+        return view('essentials::payroll.show')->with($details);
+    }
+
+    /**
+     * Render a standalone printable salary slip for the payroll.
+     * @param  int  $id
+     * @return Response
+     */
+    public function printSlip($id)
+    {
+        $details = $this->getPayrollSlipData($id);
+
+        return view('essentials::payroll.salary_slip_print')->with($details);
+    }
+
+    /**
+     * Assemble complete payroll, earnings, deductions, employee, and payment details.
+     *
+     * @param  int  $id
+     * @return array
+     */
+    private function getPayrollSlipData($id)
+    {
         $business_id = request()->session()->get('user.business_id');
         if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module'))) {
             abort(403, 'Unauthorized action.');
         }
 
-        $payroll = Transaction::where('business_id', $business_id)
-                                ->with(['transaction_for', 'payment_lines'])
-                                ->findOrFail($id);
-        $transaction_date = \Carbon::parse($payroll->transaction_date);
+        $is_admin = $this->moduleUtil->is_admin(auth()->user(), $business_id);
 
+        $payroll = Transaction::where('business_id', $business_id)
+            ->where('type', 'payroll')
+            ->with(['transaction_for', 'payment_lines'])
+            ->findOrFail($id);
+
+        if (!$is_admin && $payroll->expense_for != auth()->user()->id) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $transaction_date = \Carbon::parse($payroll->transaction_date);
         $month_name = $transaction_date->format('F');
+        $month = $transaction_date->format('m');
         $year = $transaction_date->format('Y');
+
         $allowances = !empty($payroll->essentials_allowances) ? json_decode($payroll->essentials_allowances, true) : [];
         $deductions = !empty($payroll->essentials_deductions) ? json_decode($payroll->essentials_deductions, true) : [];
 
         $payment_types = $this->moduleUtil->payment_types();
-        $overtime = Overtime::where('transaction_id',$payroll->id)->first();
+        $overtime = Overtime::where('transaction_id', $payroll->id)->first();
+        $employee = $payroll->transaction_for;
 
-        return view('essentials::payroll.show')->with(compact('payroll', 'month_name','overtime', 'allowances', 'deductions', 'year', 'payment_types'));
+        $department = !empty($employee->essentials_department_id)
+            ? optional(Category::find($employee->essentials_department_id))->name
+            : null;
+        $designation = !empty($employee->essentials_designation_id)
+            ? optional(Category::find($employee->essentials_designation_id))->name
+            : null;
+        $bank_details = !empty($employee->bank_details) ? json_decode($employee->bank_details, true) : [];
+
+        $basic_pay = (float) $payroll->essentials_duration * (float) $payroll->essentials_amount_per_unit_duration;
+        $overtime_pay = (float) ($overtime->overtime_total ?? 0);
+
+        $total_allowances = 0;
+        if (!empty($allowances['allowance_amounts'])) {
+            foreach ($allowances['allowance_amounts'] as $amt) {
+                $total_allowances += (float) $amt;
+            }
+        }
+
+        $total_deductions = 0;
+        if (!empty($deductions['deduction_amounts'])) {
+            foreach ($deductions['deduction_amounts'] as $amt) {
+                $total_deductions += (float) $amt;
+            }
+        }
+
+        $loan_repayment_record = Loan::where('payroll_id', $payroll->id)
+            ->where('type', 'repayment')
+            ->first();
+        $loan_repayment = (float) ($loan_repayment_record->amount ?? 0);
+
+        $bonus = CustomBonus::where('employee_id', $payroll->expense_for)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->first();
+        $bonus_amount = (float) ($bonus->total_bonus ?? 0);
+        // Do not display a bonus created after payroll if it wasn't included in final_total
+        $total_without_bonus = $basic_pay + $overtime_pay + $total_allowances - $total_deductions - $loan_repayment;
+        if ($bonus_amount > 0 && abs($total_without_bonus - (float) $payroll->final_total) < 0.01) {
+            $bonus_amount = 0;
+        }
+
+        $total_earnings = $basic_pay + $overtime_pay + $bonus_amount + $total_allowances;
+        $total_deductions_all = $total_deductions + $loan_repayment;
+
+        $total_paid = 0;
+        foreach ($payroll->payment_lines as $pl) {
+            $total_paid += ($pl->is_return == 1 ? -(float) $pl->amount : (float) $pl->amount);
+        }
+        $balance_due = max(0, (float) $payroll->final_total - $total_paid);
+
+        $business = Business::find($business_id);
+        $location = BusinessLocation::where('business_id', $business_id)->first();
+
+        return compact(
+            'payroll',
+            'employee',
+            'department',
+            'designation',
+            'bank_details',
+            'month_name',
+            'year',
+            'overtime',
+            'basic_pay',
+            'overtime_pay',
+            'bonus_amount',
+            'loan_repayment',
+            'allowances',
+            'deductions',
+            'total_allowances',
+            'total_deductions',
+            'total_earnings',
+            'total_deductions_all',
+            'total_paid',
+            'balance_due',
+            'payment_types',
+            'business',
+            'location'
+        );
     }
 
     /**
@@ -410,7 +517,7 @@ class PayrollController extends Controller
         $business_id = request()->session()->get('user.business_id');
         $is_admin = $this->moduleUtil->is_admin(auth()->user(), $business_id);
 
-        if (!(auth()->user()->can('superadmin') || !$this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module')) && !$is_admin) {
+        if (!(auth()->user()->can('superadmin') || $this->moduleUtil->hasThePermissionInSubscription($business_id, 'essentials_module')) && !$is_admin) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -426,18 +533,21 @@ class PayrollController extends Controller
         $allowances = !empty($payroll->essentials_allowances) ? json_decode($payroll->essentials_allowances, true) : [];
         $deductions = !empty($payroll->essentials_deductions) ? json_decode($payroll->essentials_deductions, true) : [];
         $overtime = Overtime::where('transaction_id',$payroll->id)->first();
+        $month_int = (int) $month;
         $bonus = CustomBonus::where('employee_id', $payroll->expense_for)
-        ->where('month', $month)
-        ->where('year', $year)
-        ->first();
+            ->whereIn('month', [$month, (string) $month_int, str_pad($month_int, 2, '0', STR_PAD_LEFT)])
+            ->where('year', $year)
+            ->first();
         $loans = Loan::where('employee_id', $payroll->expense_for)->get(); // Fetch loans for the specified employee
+        $payroll_loan_repayment = $loans->where('payroll_id', $payroll->id)->where('type', 'repayment')->first();
+        $loan_repayment_amount = (float) ($payroll_loan_repayment->amount ?? 0);
 
         // Calculate totals
         $totalLoan = $loans->where('type', 'loan')->sum('amount');
-        $totalRepayment = $loans->where('type', 'repayment')->sum('amount');
+        $totalRepayment = $loans->where('type', 'repayment')->sum('amount') - $loan_repayment_amount;
         $remainingLoan = $totalLoan - $totalRepayment;
         $employee =  User::find($payroll->expense_for);
-        return view('essentials::payroll.edit')->with(compact('totalLoan','totalRepayment','remainingLoan','bonus','payroll', 'month_name','employee','overtime', 'allowances', 'deductions', 'year'));
+        return view('essentials::payroll.edit')->with(compact('totalLoan','totalRepayment','remainingLoan','loan_repayment_amount','bonus','payroll', 'month_name','employee','overtime', 'allowances', 'deductions', 'year'));
     }
 
     /**
@@ -455,7 +565,7 @@ class PayrollController extends Controller
         }
 
         try {
-            $input = $request->only(['essentials_duration', 'essentials_amount_per_unit_duration', 'final_total', 'essentials_duration_unit','essentials_amount_per_unit_duration_overtime','essentials_duration_overtime',]);
+            $input = $request->only(['essentials_duration', 'essentials_amount_per_unit_duration', 'final_total', 'essentials_duration_unit','essentials_amount_per_unit_duration_overtime','essentials_duration_overtime']);
 
             $input['essentials_amount_per_unit_duration'] = $this->moduleUtil->num_uf($input['essentials_amount_per_unit_duration']);
             $input['total_before_tax'] = $input['final_total'];
@@ -482,6 +592,20 @@ class PayrollController extends Controller
                     'overtime_total' => $input['essentials_duration_overtime'] * ($input['essentials_amount_per_unit_duration'] * 2),
                 ]
             );
+
+            $loan_amount = (float) ($request->input('loan_amount') ?? 0);
+            if ($loan_amount > 0) {
+                Loan::updateOrCreate(
+                    ['payroll_id' => $payroll->id, 'type' => 'repayment'],
+                    [
+                        'employee_id' => $payroll->expense_for,
+                        'amount' => $loan_amount,
+                        'date' => now(),
+                    ]
+                );
+            } else {
+                Loan::where('payroll_id', $payroll->id)->where('type', 'repayment')->delete();
+            }
             
             $payroll->action = 'updated';
             $payroll->transaction_for->notify(new PayrollNotification($payroll));
@@ -523,7 +647,8 @@ class PayrollController extends Controller
                                 ->where('type', 'payroll')
                                 ->where('id', $id)
                                 ->delete();
-                      $overtime = Overtime::where('transaction_id',$id)->delete();          
+                      $overtime = Overtime::where('transaction_id',$id)->delete();
+                      Loan::where('payroll_id', $id)->where('type', 'repayment')->delete();
 
                     $output = ['success' => true,
                                 'msg' => __("lang_v1.deleted_success")

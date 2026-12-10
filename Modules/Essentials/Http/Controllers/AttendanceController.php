@@ -59,6 +59,8 @@ class AttendanceController extends Controller
                             ->leftjoin('essentials_shifts as es', 'es.id', '=', 'essentials_attendances.essentials_shift_id')
                             ->select([
                                 'essentials_attendances.id',
+                                'essentials_attendances.user_id',
+                                'essentials_attendances.essentials_shift_id',
                                 'clock_in_time',
                                 'clock_out_time',
                                 'clock_in_note',
@@ -66,11 +68,19 @@ class AttendanceController extends Controller
                                 'ip_address',
                                 DB::raw('DATE(clock_in_time) as date'),
                                 DB::raw("CONCAT(COALESCE(u.surname, ''), ' ', COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as user"),
-                                'es.name as shift_name'
+                                'es.name as shift_name',
+                                'es.type as shift_type',
+                                'es.start_time as shift_start_time',
+                                'es.end_time as shift_end_time'
                             ]);
 
             if (!empty(request()->input('employee_id'))) {
                 $attendance->where('essentials_attendances.user_id', request()->input('employee_id'));
+            }
+            if (request()->input('clock_status') === 'active') {
+                $attendance->whereNull('clock_out_time');
+            } elseif (request()->input('clock_status') === 'completed') {
+                $attendance->whereNotNull('clock_out_time');
             }
             if (!empty(request()->start_date) && !empty(request()->end_date)) {
                 $start = request()->start_date;
@@ -94,68 +104,33 @@ class AttendanceController extends Controller
                         $html = $this->moduleUtil->format_date($row->clock_in_time, true);
                         if (!empty($row->clock_out_time)) {
                             $html .= ' - ' . $this->moduleUtil->format_date($row->clock_out_time, true);
+                        } else {
+                            $html .= ' <span class="label bg-green">Active (Clocked In)</span>';
                         }
 
                         return $html;
                     })
                     ->editColumn('work_duration', function ($row) {
                         $clock_in = \Carbon::parse($row->clock_in_time);
-                        
-                        if (!empty($row->clock_out_time)) {
-                            $clock_out = \Carbon::parse($row->clock_out_time);
-                          
-                        } else {
-                            $clock_out = \Carbon::now();
-                        }
-  // Calculate the total minutes worked
-  $diff_in_minutes = $clock_in->diffInMinutes($clock_out);
+                        $clock_out = !empty($row->clock_out_time) ? \Carbon::parse($row->clock_out_time) : \Carbon::now();
 
-  // Maximum allowed work duration is 8 hours (480 minutes)
-  $max_minutes = 8 * 60;
-
-  // If the difference exceeds 8 hours, cap it at 8 hours
-  if ($diff_in_minutes > $max_minutes) {
-      // Add 8 hours to the clock_in time to get the capped clock_out time
-      $clock_out = $clock_in->copy()->addMinutes($max_minutes);
-  }
-                        $html = $clock_in->diffForHumans($clock_out, true, true, 2);
-          
-                        return $html;
+                        return $clock_in->diffForHumans($clock_out, true, true, 2);
                     }) ->addColumn('lunch_time', function ($row) {
         return '<input type="text" class="form-control" name="lunch_time[' . $row->id . ']" value="' . ($row->lunch_time ?? '') . '" placeholder="Enter lunch time">';
     }) 
-                    ->addColumn('day_hour_work', function ($row) {
-                        $normal_work_hours = 8;
-                        return $normal_work_hours."h";
+                    ->addColumn('day_hour_work', function ($row) use ($business_id) {
+                        $normal_minutes = $this->resolveNormalWorkMinutes($row, $business_id);
+                        return $this->essentialsUtil->formatMinutesCompact($normal_minutes);
                     })
-                    ->addColumn('overtime', function ($row) {
+                    ->addColumn('overtime', function ($row) use ($business_id) {
                         $clock_in = \Carbon::parse($row->clock_in_time);
                         $clock_out = !empty($row->clock_out_time) ? \Carbon::parse($row->clock_out_time) : \Carbon::now();
-                    
-                        // Calculate total worked time
-                        $worked_duration = $clock_in->diff($clock_out);
-                        $total_worked_minutes = $worked_duration->h * 60 + $worked_duration->i;
-                    
-                        // Static 8 hours as normal workday, which is 480 minutes
-                        $normal_work_minutes = 8 * 60;
-                    
-                        // Calculate overtime in minutes
+
+                        $total_worked_minutes = $clock_in->diffInMinutes($clock_out);
+                        $normal_work_minutes = $this->resolveNormalWorkMinutes($row, $business_id);
                         $overtime_minutes = max($total_worked_minutes - $normal_work_minutes, 0);
-                    
-                        // Convert overtime to hours and minutes
-                        $overtime_hours = intdiv($overtime_minutes, 60);
-                        $overtime_remaining_minutes = $overtime_minutes % 60;
-                    
-                        // Format the output
-                        $overtime_str = '';
-                        if ($overtime_hours > 0) {
-                            $overtime_str .= "{$overtime_hours}h" . ($overtime_hours > 1 ? 's' : '') . " ";
-                        }
-                        if ($overtime_remaining_minutes > 0) {
-                            $overtime_str .= "{$overtime_remaining_minutes}m" . ($overtime_remaining_minutes > 1 ? 's' : '');
-                        }
-                    
-                        return !empty($overtime_str) ? trim($overtime_str) : '0m'; // Return '0 minutes' if no overtime
+
+                        return $this->essentialsUtil->formatMinutesCompact($overtime_minutes);
                     })
                     ->editColumn('date', '{{@format_date($date)}}')
                     ->rawColumns(['action', 'clock_in_clock_out', 'work_duration','lunch_time'])
@@ -432,6 +407,18 @@ class AttendanceController extends Controller
      
         return $total_work_duration;
     }
+    /**
+     * Resolve expected daily regular minutes for an attendance row from its shift or user schedule.
+     */
+    private function resolveNormalWorkMinutes($row, $business_id)
+    {
+        if (!empty($row->shift_start_time) && !empty($row->shift_end_time) && $row->shift_type != 'flexible_shift') {
+            return $this->essentialsUtil->getShiftDurationMinutes($row->shift_start_time, $row->shift_end_time, $row->shift_type);
+        }
+
+        return $this->essentialsUtil->getUserShiftMinutesByDate($row->user_id, $business_id, $row->date, $row->essentials_shift_id);
+    }
+
     public function getUserAttendanceSummaryOvertime(){
         $business_id = request()->session()->get('user.business_id');
 
@@ -449,22 +436,9 @@ class AttendanceController extends Controller
         $start_date = !empty(request()->start_date) ? request()->start_date : null;
         $end_date =  !empty(request()->end_date) ? request()->end_date : null;
 
-        $total_work_duration = $this->essentialsUtil->getTotalWorkDuration('hour', $user_id, $business_id, $start_date, $end_date);
+        $breakdown = $this->essentialsUtil->getWorkDurationBreakdown($user_id, $business_id, $start_date, $end_date);
 
-        $total_work_minutes = $total_work_duration * 60;
-
-        // Define standard work duration as 8 hours (480 minutes)
-        $normal_work_minutes = 8 * 60;
-    
-        // Calculate overtime in minutes
-        $overtime_minutes = max($total_work_minutes - $normal_work_minutes, 0);
-    
-        // Convert overtime from minutes to hours (with decimal places)
-        $overtime_hours = round($overtime_minutes / 60, 2);
-    
-        // If overtime is less than zero, set it to 0
-        $overtime_hours = $overtime_hours > 0 ? $overtime_hours : 0;
-        return $overtime_hours;
+        return round($breakdown['overtime_minutes'] / 60, 2);
     }
 
  

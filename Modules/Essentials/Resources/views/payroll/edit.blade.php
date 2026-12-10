@@ -144,7 +144,7 @@
                     <div class="col-md-6">
                         <div class="bonus-info d-flex justify-content-between align-items-center mb-3">
                             <h5 class="mb-0"><strong>Loan Repayment:</strong></h5>
-                            <input type="number" class="form-control" placeholder="Enter amount" id="loan_repayment" value="0">
+                            <input type="number" class="form-control" name="loan_amount" placeholder="Enter amount" id="loan_repayment" value="{{ $loan_repayment_amount ?? 0 }}">
                         </div>
                     </div>
              </div>
