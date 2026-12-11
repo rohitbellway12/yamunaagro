@@ -13,9 +13,11 @@ return new class extends Migration
      */
     public function up()
     {
-        Schema::table('transactions', function (Blueprint $table) {
-            $table->string('eway_bill_no')->nullable()->after('invoice_no');
-        });
+        if (! Schema::hasColumn('transactions', 'eway_bill_no')) {
+            Schema::table('transactions', function (Blueprint $table) {
+                $table->string('eway_bill_no')->nullable()->after('invoice_no');
+            });
+        }
     }
 
     /**
