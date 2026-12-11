@@ -185,9 +185,9 @@
                                     @endif
                                 </select>
                                 <span class="input-group-btn">
-                                    <button type="button" class="btn btn-default bg-white btn-flat add_new_broker"
-                                        data-name="" onclick="window.location.href='{{ route('broker.create') }}';"><i
-                                            class="fa fa-plus-circle text-primary fa-lg"></i></button>
+                                    <a href="{{ route('broker.create') }}" target="_blank"
+                                        class="btn btn-default bg-white btn-flat" title="Add New Broker"><i
+                                            class="fa fa-plus-circle text-primary fa-lg"></i></a>
                                 </span>
                             </div>
                         </div>
@@ -1474,7 +1474,7 @@
                 var transporter_id = $(this).val();
                 if (transporter_id) {
                     $.ajax({
-                        url: '/transporters/get-vehicles/' + transporter_id,
+                        url: '{{ url('/transporters/get-vehicles') }}/' + transporter_id,
                         dataType: 'json',
                         success: function(result) {
                             // Populate vehicle dropdown
@@ -1522,24 +1522,26 @@
                 }
             });
 
-            // Handle type selection
-            $('#select_type').on('change', function() {
-                var selectedType = $(this).val();
+            function syncSellEditTypeSelection() {
+                var selectedType = $('#select_type').val();
 
                 if (selectedType === 'broker') {
                     $('#broker_select_section').show();
-                    $('#broker_id').prop('required', true);
+                    $('#broker_id').prop({ required: true, disabled: false });
                 } else {
                     $('#broker_select_section').hide();
-                    $('#broker_id').prop('required', false);
+                    $('#broker_id').prop({ required: false, disabled: true }).val(null).trigger('change');
                 }
-            });
+            }
+
+            // Handle type selection
+            $('#select_type').on('change', syncSellEditTypeSelection);
 
             // Initialize broker select2
             $('#broker_id').select2({
                 dropdownParent: $('#broker_select_section'),
                 ajax: {
-                    url: '/purchases/get_brokers',
+                    url: '{{ url('/purchases/get_brokers') }}',
                     dataType: 'json',
                     delay: 250,
                     data: function(params) {
@@ -1574,19 +1576,19 @@
                 },
                 language: {
                     noResults: function() {
-                        var name = $('#broker_id').data('select2').dropdown.$search.val();
+                        var name = $('#broker_id').data('select2').dropdown.$search.val() || '';
                         return (
-                            '<button type="button" data-name="' +
-                            name +
-                            '" class="btn btn-link add_new_broker"><i class="fa fa-plus-circle fa-lg" aria-hidden="true"></i>&nbsp; ' +
+                            '<a href="{{ route('broker.create') }}" target="_blank" class="btn btn-link"><i class="fa fa-plus-circle fa-lg" aria-hidden="true"></i>&nbsp; ' +
                             __translate('add_name_as_new_broker', {
                                 name: name
                             }) +
-                            '</button>'
+                            '</a>'
                         );
                     },
                 },
             });
+
+            syncSellEditTypeSelection();
 
             // Trigger change event on page load to show/hide sections based on initial selection
             $('#select_type').trigger('change');

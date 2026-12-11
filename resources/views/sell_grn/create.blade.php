@@ -47,7 +47,7 @@
                             @foreach ($sells as $sell)
                                 <option value="{{ $sell->id }}">
                                     {{ $sell->invoice_no }} -
-                                    {{ $sell->contact->supplier_business_name ?? '-' ?? $sell->contact->name }}
+                                    {{ ($sell->contact?->supplier_business_name ?: $sell->contact?->name) ?? '-' }}
                                 </option>
                             @endforeach
                         </select>
@@ -217,7 +217,7 @@
                         <i class="fas fa-times mr-2"></i>
                         Cancel
                     </a>
-                    <button type="submit"
+                    <button type="submit" id="save_sell_grn_btn"
                         class="inline-flex items-center px-6 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 transition shadow-sm">
                         <i class="fas fa-save mr-2"></i>
                         Save GRN
@@ -309,6 +309,23 @@
                     var net = gross - tare;
                     $('#net_weight').val(parseFloat(net.toFixed(2)));
                 }
+            });
+
+            // Prevent duplicate GRN creation on double-click / slow network
+            $('#add_sell_grn_form').on('submit', function(e) {
+                var $form = $(this);
+                if ($form.data('submitting') === true) {
+                    e.preventDefault();
+                    return false;
+                }
+                if (typeof $form.valid === 'function' && !$form.valid()) {
+                    return false;
+                }
+                $form.data('submitting', true);
+                $('#save_sell_grn_btn')
+                    .prop('disabled', true)
+                    .addClass('opacity-60 cursor-not-allowed')
+                    .html('<i class="fas fa-spinner fa-spin mr-2"></i> Saving...');
             });
         });
     </script>

@@ -727,7 +727,7 @@ $(document).ready(function() {
         var location_id = $('input#location_id').val();
         $.ajax({
             method: 'POST',
-            url: '/sells/pos/get_payment_row',
+            url: base_path + '/sells/pos/get_payment_row',
             data: {
                 row_index: row_index,
                 location_id: location_id
@@ -1538,7 +1538,7 @@ function get_featured_products() {
     if (location_id && $('#featured_products_box').length > 0) {
         $.ajax({
             method: 'GET',
-            url: '/sells/pos/get-featured-products/' + location_id,
+            url: base_path + '/sells/pos/get-featured-products/' + location_id,
             dataType: 'html',
             success: function(result) {
                 if (result) {
@@ -1562,7 +1562,7 @@ function get_product_suggestion_list(category_id, brand_id, location_id, url = n
     }
 
     if (url == null) {
-        url = '/sells/pos/get-product-suggestion';
+        url = base_path + '/sells/pos/get-product-suggestion';
     }
     $('#suggestion_page_loader').fadeIn(700);
     var page = $('input#suggestion_page').val();
@@ -1600,7 +1600,7 @@ function get_recent_transactions(status, element_obj) {
     var transaction_sub_type = $("#transaction_sub_type").val();
     $.ajax({
         method: 'GET',
-        url: '/sells/pos/get-recent-transactions',
+        url: base_path + '/sells/pos/get-recent-transactions',
         data: {
             status: status,
             transaction_sub_type: transaction_sub_type
@@ -1651,7 +1651,7 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
 
         $.ajax({
             method: 'GET',
-            url: '/sells/pos/get_product_row/' + variation_id + '/' + location_id,
+            url: base_path + '/sells/pos/get_product_row/' + variation_id + '/' + location_id,
             async: false,
             data: {
                 product_row: product_row,
@@ -2316,7 +2316,7 @@ function getCustomerRewardPoints() {
 
     $.ajax({
         method: 'POST',
-        url: '/sells/pos/get-reward-details',
+        url: base_path + '/sells/pos/get-reward-details',
         data: {
             customer_id: customer_id
         },
@@ -2443,7 +2443,7 @@ $(document).on('change', '#types_of_service_id', function() {
     if (types_of_service_id) {
         $.ajax({
             method: 'POST',
-            url: '/sells/pos/get-types-of-service-details',
+            url: base_path + '/sells/pos/get-types-of-service-details',
             data: {
                 types_of_service_id: types_of_service_id,
                 location_id: location_id

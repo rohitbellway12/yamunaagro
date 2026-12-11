@@ -231,13 +231,13 @@
                                 {!! Form::select('broker_id', [], null, [
                                     'class' => 'form-control',
                                     'placeholder' => __('messages.please_select'),
-                                    'required',
                                     'id' => 'broker_id',
+                                    'disabled' => true,
                                 ]) !!}
                                 <span class="input-group-btn">
-                                    <button type="button" class="btn btn-default bg-white btn-flat add_new_broker"
-                                        data-name="" onclick="window.location.href='{{ route('broker.create') }}';"><i
-                                            class="fa fa-plus-circle text-primary fa-lg"></i></button>
+                                    <a href="{{ route('broker.create') }}" target="_blank"
+                                        class="btn btn-default bg-white btn-flat" title="Add New Broker"><i
+                                            class="fa fa-plus-circle text-primary fa-lg"></i></a>
                                 </span>
                             </div>
                         </div>
@@ -1709,34 +1709,33 @@
                 }
             });
 
-            // Handle type selection
-            $('#select_type').on('change', function() {
-                var selectedType = $(this).val();
+            function syncSellTypeSelection() {
+                var selectedType = $('#select_type').val();
 
                 // Hide all sections first
                 $('#supplier_select_section, #broker_select_section').hide();
 
-                // Show relevant section based on selection
                 if (selectedType === 'supplier') {
                     $('#supplier_select_section').show();
-                    $('#supplier_id').prop('required', true);
-                    $('#broker_id').prop('required', false);
+                    $('#supplier_id').prop({ required: true, disabled: false });
+                    $('#broker_id').prop({ required: false, disabled: true }).val(null).trigger('change');
                 } else if (selectedType === 'broker') {
                     $('#broker_select_section').show();
-                    $('#broker_id').prop('required', true);
-                    $('#supplier_id').prop('required', false);
+                    $('#broker_id').prop({ required: true, disabled: false });
+                    $('#supplier_id').prop({ required: false, disabled: true }).val(null).trigger('change');
                 } else {
-                    $('#supplier_id, #broker_id').prop('required', false);
+                    $('#supplier_id, #broker_id').prop({ required: false, disabled: true }).val(null).trigger('change');
                 }
-            });
+            }
 
-
+            // Handle type selection
+            $('#select_type').on('change', syncSellTypeSelection);
 
             // Initialize broker select2
             $('#broker_id').select2({
                 dropdownParent: $('#broker_select_section'),
                 ajax: {
-                    url: '/purchases/get_brokers',
+                    url: '{{ url('/purchases/get_brokers') }}',
                     dataType: 'json',
                     delay: 250,
                     data: function(params) {
@@ -1771,19 +1770,19 @@
                 },
                 language: {
                     noResults: function() {
-                        var name = $('#broker_id').data('select2').dropdown.$search.val();
+                        var name = $('#broker_id').data('select2').dropdown.$search.val() || '';
                         return (
-                            '<button type="button" data-name="' +
-                            name +
-                            '" class="btn btn-link add_new_broker"><i class="fa fa-plus-circle fa-lg" aria-hidden="true"></i>&nbsp; ' +
+                            '<a href="{{ route('broker.create') }}" target="_blank" class="btn btn-link"><i class="fa fa-plus-circle fa-lg" aria-hidden="true"></i>&nbsp; ' +
                             __translate('add_name_as_new_broker', {
                                 name: name
                             }) +
-                            '</button>'
+                            '</a>'
                         );
                     },
                 },
             });
+
+            syncSellTypeSelection();
 
 
 
@@ -1797,7 +1796,7 @@
                 var transporter_id = $(this).val();
                 if (transporter_id) {
                     $.ajax({
-                        url: '/transporters/get-vehicles/' + transporter_id,
+                        url: '{{ url('/transporters/get-vehicles') }}/' + transporter_id,
                         dataType: 'json',
                         success: function(result) {
                             // Populate vehicle dropdown
@@ -1886,7 +1885,7 @@
                 }
                 
                 $.ajax({
-                    url: '/transporters/add-vehicle',
+                    url: '{{ url('/transporters/add-vehicle') }}',
                     method: 'POST',
                     data: {
                         transporter_id: transporter_id,
@@ -1948,12 +1947,6 @@
             // Set initial values
             $('#pay_term_number').val(defaultPayTermNumber);
             $('#pay_term_type').val(defaultPayTermType);
-
-            // Update values when type changes
-            $('#pay_term_type').change(function() {
-                $('#pay_term_number').val(defaultPayTermNumber);
-                $('#pay_term_type').val(defaultPayTermType);
-            });
 
             $(document).on('click', '#submit-sell, #save-and-print', function(e) {
                 if ($('#transporter_id').length && $('#transporter_id').val() && !$(

@@ -296,7 +296,7 @@ class SellPosController extends Controller
             return redirect()->action([\App\Http\Controllers\CashRegisterController::class, 'create']);
         }
 
-        // try {
+        try {
         $input = $request->except('_token');
 
         // dd($input);
@@ -463,8 +463,31 @@ class SellPosController extends Controller
                 }
             }
             $input['calculated_tax'] = $calTax;
-            $input['invoice_no'] = $request->input('invoice_no');
-            $input['broker_id'] = $request->input('broker_id');
+            $manualInvoiceNo = trim((string) $request->input('invoice_no', ''));
+            $input['invoice_no'] = $manualInvoiceNo !== '' ? $manualInvoiceNo : null;
+            if ($manualInvoiceNo !== '') {
+                $dupInvoice = Transaction::where('business_id', $business_id)
+                    ->where('type', $input['type'] ?? 'sell')
+                    ->where('invoice_no', $manualInvoiceNo)
+                    ->exists();
+                if ($dupInvoice) {
+                    DB::rollBack();
+                    $dupOutput = [
+                        'success' => 0,
+                        'msg' => 'Invoice number "' . $manualInvoiceNo . '" already exists.',
+                    ];
+
+                    if (!$is_direct_sale) {
+                        return $dupOutput;
+                    }
+
+                    return redirect()->back()->withInput()->with('status', $dupOutput);
+                }
+            }
+
+            $input['broker_id'] = ($request->input('sub_type') === 'broker' && !empty($request->input('broker_id')))
+                ? $request->input('broker_id')
+                : null;
             $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
 
             // upload document
@@ -629,9 +652,7 @@ class SellPosController extends Controller
                 $receipt = $this->receiptContent($business_id, $input['location_id'], $transaction->id, null, false, true, $invoice_layout_id);
             }
 
-            $output = ['success' => 1, 'msg' => $msg];
-            return redirect()
-                ->action([\App\Http\Controllers\SellController::class, 'index']);
+            $output = ['success' => 1, 'msg' => $msg, 'receipt' => $receipt];
 
             if (!empty($whatsapp_link)) {
                 $output['whatsapp_link'] = $whatsapp_link;
@@ -642,6 +663,27 @@ class SellPosController extends Controller
                 'success' => 0,
                 'msg' => trans('messages.something_went_wrong'),
             ];
+        }
+        } catch (\Exception $e) {
+            DB::rollBack();
+            \Log::emergency('File:' . $e->getFile() . 'Line:' . $e->getLine() . 'Message:' . $e->getMessage());
+            $msg = trans('messages.something_went_wrong');
+
+            if (get_class($e) == \App\Exceptions\PurchaseSellMismatch::class) {
+                $msg = $e->getMessage();
+            }
+            if (get_class($e) == \App\Exceptions\AdvanceBalanceNotAvailable::class) {
+                $msg = $e->getMessage();
+            }
+
+            $output = [
+                'success' => 0,
+                'msg' => $msg,
+            ];
+
+            if ($is_direct_sale) {
+                return redirect()->back()->withInput()->with('status', $output);
+            }
         }
 
         if (!$is_direct_sale) {
@@ -1281,6 +1323,9 @@ class SellPosController extends Controller
                 $finalTotal = (float) str_replace(',', '', $input['final_total']);
                 $input['final_total'] = $finalTotal;
 
+                $input['broker_id'] = (($input['sub_type'] ?? null) === 'broker' && !empty($input['broker_id']))
+                    ? $input['broker_id']
+                    : null;
                 $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
 
                 // Begin transaction
@@ -1428,7 +1473,10 @@ class SellPosController extends Controller
 
                 if ($input['status'] == 'draft' && $input['is_quotation'] == 0) {
                     $msg = trans('sale.draft_added');
-                    $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
+                    $input['broker_id'] = (($input['sub_type'] ?? null) === 'broker' && !empty($input['broker_id']))
+                    ? $input['broker_id']
+                    : null;
+                $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
                 } elseif ($input['status'] == 'draft' && $input['is_quotation'] == 1) {
                     $msg = trans('lang_v1.quotation_updated');
                     if (!$is_direct_sale && $can_print_invoice) {
@@ -1438,7 +1486,10 @@ class SellPosController extends Controller
                     }
                 } elseif ($input['status'] == 'final') {
                     $msg = trans('sale.pos_sale_updated');
-                    $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
+                    $input['broker_id'] = (($input['sub_type'] ?? null) === 'broker' && !empty($input['broker_id']))
+                    ? $input['broker_id']
+                    : null;
+                $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
                     if (!$is_direct_sale && $can_print_invoice) {
                         $receipt = $this->receiptContent($business_id, $input['location_id'], $transaction->id, null, false, true, $invoice_layout_id);
                     } else {

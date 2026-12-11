@@ -101,9 +101,30 @@ class SellGrnController extends Controller
 
             DB::beginTransaction();
 
+            $sellTransaction = Transaction::where('id', $input['transaction_id'])
+                ->where('business_id', $business_id)
+                ->where('type', 'sell')
+                ->where('status', 'final')
+                ->lockForUpdate()
+                ->first();
+
+            if (empty($sellTransaction)) {
+                DB::rollBack();
+                throw ValidationException::withMessages([
+                    'transaction_id' => ['Selected sell invoice is invalid or not finalized.'],
+                ]);
+            }
+
+            if (SellGrn::where('transaction_id', $sellTransaction->id)->lockForUpdate()->exists()) {
+                DB::rollBack();
+                throw ValidationException::withMessages([
+                    'transaction_id' => ['GRN already exists for invoice ' . $sellTransaction->invoice_no . '.'],
+                ]);
+            }
+
             $data = [
                 'business_id' => $business_id,
-                'transaction_id' => $input['transaction_id'],
+                'transaction_id' => $sellTransaction->id,
                 'received_weight' => $input['received_weight'] ?? null,
                 'gross_weight' => $input['gross_weight'] ?? null,
                 'tare_weight' => $input['tare_weight'] ?? null,

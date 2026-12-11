@@ -5070,6 +5070,15 @@ class TransactionUtil extends Util
             $log_type = $transaction->type == 'sales_order' ? 'so_deleted' : 'sell_deleted';
             $this->activityLog($transaction, $log_type, null, $log_properities);
 
+            // Clean up any linked Sell GRN records and uploaded documents
+            $sell_grns = \App\Models\SellGrn::where('transaction_id', $transaction->id)->get();
+            foreach ($sell_grns as $sell_grn) {
+                if (!empty($sell_grn->document) && file_exists(public_path('uploads/sell_grn_documents/' . $sell_grn->document))) {
+                    @unlink(public_path('uploads/sell_grn_documents/' . $sell_grn->document));
+                }
+                $sell_grn->delete();
+            }
+
             // If status is draft direct delete transaction
             if ($transaction->status == 'draft') {
                 foreach ($transaction->sell_lines as $sell_line) {
