@@ -96,7 +96,10 @@ class GRNController extends Controller
                 continue;
             }
 
-            $variationDetails = VariationLocationDetails::where('product_id', $purchaseLine->product_id)->get();
+            $variationDetails = VariationLocationDetails::where('product_id', $purchaseLine->product_id)
+                ->where('variation_id', $purchaseLine->variation_id)
+                ->where('location_id', $transaction->location_id)
+                ->get();
 
             foreach ($variationDetails as $variationDetail) {
                 $variationDetail->qty_available += ($direction * $quantity);
