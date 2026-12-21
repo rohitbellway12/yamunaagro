@@ -379,8 +379,9 @@ class PurchaseController extends Controller
                 })
                 ->addColumn('final_total', function ($row) {
                     if (auth()->user()->can('show_purchase_price')) {
-                        $formatted_total = number_format($row->final_total, 2);
-                        return '<span class="final_total" data-orig-value="' . $row->final_total . '">' . $formatted_total . '</span>';
+                        $rounded_total = round((float) $row->final_total);
+                        $formatted_total = $this->transactionUtil->num_round_f($rounded_total, false);
+                        return '<span class="final_total" data-orig-value="' . $rounded_total . '">' . $formatted_total . '</span>';
                     }
                     return '<span class="badge badge-warning" style="font-weight: bold;">
                                         Not Available
@@ -829,9 +830,9 @@ class PurchaseController extends Controller
             Business::update_business($business_id, ['p_exchange_rate' => $exchange_rate]);
             $currency_details = $this->transactionUtil->purchaseCurrencyDetails($business_id);
 
-            // Format amounts
-            $transaction_data['total_before_tax'] = $this->productUtil->num_uf($transaction_data['total_before_tax'], $currency_details) * $exchange_rate;
-            $transaction_data['final_total'] = $this->productUtil->num_uf($transaction_data['final_total'], $currency_details) * $exchange_rate;
+            // Format amounts (round whole-rupee totals at save time)
+            $transaction_data['total_before_tax'] = round((float) ($this->productUtil->num_uf($transaction_data['total_before_tax'], $currency_details) * $exchange_rate));
+            $transaction_data['final_total'] = round((float) ($this->productUtil->num_uf($transaction_data['final_total'], $currency_details) * $exchange_rate));
 
             // Set transaction data
             $transaction_data['business_id'] = $business_id;
@@ -853,10 +854,10 @@ class PurchaseController extends Controller
             for ($i = 1; $i <= 4; $i++) {
                 if ($request->input('additional_expense_value_' . $i) != '') {
                     $transaction_data['additional_expense_key_' . $i] = $request->input('additional_expense_key_' . $i);
-                    $transaction_data['additional_expense_value_' . $i] = $this->productUtil->num_uf(
+                    $transaction_data['additional_expense_value_' . $i] = round((float) ($this->productUtil->num_uf(
                         $request->input('additional_expense_value_' . $i),
                         $currency_details
-                    ) * $exchange_rate;
+                    ) * $exchange_rate));
                 }
             }
 
@@ -878,7 +879,7 @@ class PurchaseController extends Controller
                             $total_received_qty += $this->productUtil->num_uf($purchase['quantity']);
                         }
                     }
-                    $transaction_data['broker_commission_amount'] = ($total_received_qty / 1000) * $broker->brokerage_per_ton;
+                    $transaction_data['broker_commission_amount'] = round(($total_received_qty / 1000) * $broker->brokerage_per_ton);
                 }
             }
 
@@ -1224,12 +1225,12 @@ class PurchaseController extends Controller
                 }
             }
             if (isset($update_data['tax_amount'])) {
-                $update_data['tax_amount'] = $this->productUtil->num_uf($update_data['tax_amount'], $currency_details) * $exchange_rate;
+                $update_data['tax_amount'] = round((float) ($this->productUtil->num_uf($update_data['tax_amount'], $currency_details) * $exchange_rate));
             }
             if (isset($update_data['shipping_charges'])) {
-                $update_data['shipping_charges'] = $this->productUtil->num_uf($update_data['shipping_charges'], $currency_details) * $exchange_rate;
+                $update_data['shipping_charges'] = round((float) ($this->productUtil->num_uf($update_data['shipping_charges'], $currency_details) * $exchange_rate));
             }
-            $update_data['final_total'] = $this->productUtil->num_uf($update_data['final_total'], $currency_details) * $exchange_rate;
+            $update_data['final_total'] = round((float) ($this->productUtil->num_uf($update_data['final_total'], $currency_details) * $exchange_rate));
             // unformat input values ends
 
             $update_data['custom_field_1'] = $request->input('custom_field_1', null);
@@ -1256,10 +1257,10 @@ class PurchaseController extends Controller
             $update_data['additional_expense_key_3'] = $request->input('additional_expense_key_3');
             $update_data['additional_expense_key_4'] = $request->input('additional_expense_key_4');
 
-            $update_data['additional_expense_value_1'] = $request->input('additional_expense_value_1') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_1'), $currency_details) * $exchange_rate : 0;
-            $update_data['additional_expense_value_2'] = $request->input('additional_expense_value_2') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_2'), $currency_details) * $exchange_rate : 0;
-            $update_data['additional_expense_value_3'] = $request->input('additional_expense_value_3') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_3'), $currency_details) * $exchange_rate : 0;
-            $update_data['additional_expense_value_4'] = $request->input('additional_expense_value_4') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_4'), $currency_details) * $exchange_rate : 0;
+            $update_data['additional_expense_value_1'] = $request->input('additional_expense_value_1') != '' ? round((float) ($this->productUtil->num_uf($request->input('additional_expense_value_1'), $currency_details) * $exchange_rate)) : 0;
+            $update_data['additional_expense_value_2'] = $request->input('additional_expense_value_2') != '' ? round((float) ($this->productUtil->num_uf($request->input('additional_expense_value_2'), $currency_details) * $exchange_rate)) : 0;
+            $update_data['additional_expense_value_3'] = $request->input('additional_expense_value_3') != '' ? round((float) ($this->productUtil->num_uf($request->input('additional_expense_value_3'), $currency_details) * $exchange_rate)) : 0;
+            $update_data['additional_expense_value_4'] = $request->input('additional_expense_value_4') != '' ? round((float) ($this->productUtil->num_uf($request->input('additional_expense_value_4'), $currency_details) * $exchange_rate)) : 0;
 
             DB::beginTransaction();
 
@@ -1278,7 +1279,7 @@ class PurchaseController extends Controller
                             $total_received_qty += $this->productUtil->num_uf($purchase['quantity']);
                         }
                     }
-                    $update_data['broker_commission_amount'] = ($total_received_qty / 1000) * $broker->brokerage_per_ton;
+                    $update_data['broker_commission_amount'] = round(($total_received_qty / 1000) * $broker->brokerage_per_ton);
                 }
             }
 

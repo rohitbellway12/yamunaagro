@@ -1176,7 +1176,7 @@ class ProductUtil extends Util
                 }
 
                 if ($qty > 0) {
-                    $qty_formated = $this->num_f($qty);
+                    $qty_formated = $this->num_f($qty, false, null, true);
                     // Calculate transaction total
                     $purchase_total += ($purchase_price_inc_tax * $qty);
                     $variation_id = $product->variations->first()->id;
@@ -1247,7 +1247,7 @@ class ProductUtil extends Util
             }
             $new_quantity = $this->num_uf($data['quantity']) * $multiplier;
 
-            $new_quantity_f = $this->num_f($new_quantity);
+            $new_quantity_f = $this->num_f($new_quantity, false, null, true);
             $old_qty = 0;
 
             // Update existing purchase line or create new

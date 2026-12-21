@@ -58,20 +58,60 @@ class Util
      */
     public function num_f($input_number, $add_symbol = false, $business_details = null, $is_quantity = false)
     {
-        $thousand_separator = ! empty($business_details) ? $business_details->thousand_separator : session('currency')['thousand_separator'];
-        $decimal_separator = ! empty($business_details) ? $business_details->decimal_separator : session('currency')['decimal_separator'];
+        $thousand_separator = ! empty($business_details) ? $business_details->thousand_separator : (session('currency')['thousand_separator'] ?? ',');
+        $decimal_separator = ! empty($business_details) ? $business_details->decimal_separator : (session('currency')['decimal_separator'] ?? '.');
 
-        $currency_precision = ! empty($business_details) ? $business_details->currency_precision : session('business.currency_precision', 2);
+        $currency_precision = ! empty($business_details) ? (int) $business_details->currency_precision : (int) session('business.currency_precision', 0);
 
         if ($is_quantity) {
-            $currency_precision = ! empty($business_details) ? $business_details->quantity_precision : session('business.quantity_precision', 2);
+            $currency_precision = ! empty($business_details) ? (int) $business_details->quantity_precision : (int) session('business.quantity_precision', 2);
         }
 
-        $formatted = number_format($input_number, $currency_precision, $decimal_separator, $thousand_separator);
+        $numeric_val = (float) $input_number;
+        if (! $is_quantity && $currency_precision === 0) {
+            $numeric_val = round($numeric_val, 0);
+            if ($numeric_val == 0) {
+                $numeric_val = 0;
+            }
+        }
+
+        $formatted = number_format($numeric_val, $currency_precision, $decimal_separator, $thousand_separator);
 
         if ($add_symbol) {
-            $currency_symbol_placement = ! empty($business_details) ? $business_details->currency_symbol_placement : session('business.currency_symbol_placement');
-            $symbol = ! empty($business_details) ? $business_details->currency_symbol : session('currency')['symbol'];
+            $currency_symbol_placement = ! empty($business_details) ? $business_details->currency_symbol_placement : (session('business.currency_symbol_placement') ?? 'before');
+            $symbol = ! empty($business_details) ? $business_details->currency_symbol : (session('currency')['symbol'] ?? '');
+
+            if ($currency_symbol_placement == 'after') {
+                $formatted = $formatted.' '.$symbol;
+            } else {
+                $formatted = $symbol.' '.$formatted;
+            }
+        }
+
+        return $formatted;
+    }
+
+    /**
+     * Formats unit price / per-unit rate while keeping decimal precision (min 2, up to 4 decimals).
+     */
+    public function num_price_f($input_number, $add_symbol = false, $business_details = null, $precision = 4)
+    {
+        $thousand_separator = ! empty($business_details) ? $business_details->thousand_separator : (session('currency')['thousand_separator'] ?? ',');
+        $decimal_separator = ! empty($business_details) ? $business_details->decimal_separator : (session('currency')['decimal_separator'] ?? '.');
+
+        $formatted = number_format((float) $input_number, $precision, $decimal_separator, $thousand_separator);
+        if ($precision > 2 && strpos($formatted, $decimal_separator) !== false) {
+            [$intPart, $decPart] = explode($decimal_separator, $formatted, 2);
+            $decPart = rtrim($decPart, '0');
+            if (strlen($decPart) < 2) {
+                $decPart = str_pad($decPart, 2, '0');
+            }
+            $formatted = $intPart.$decimal_separator.$decPart;
+        }
+
+        if ($add_symbol) {
+            $currency_symbol_placement = ! empty($business_details) ? $business_details->currency_symbol_placement : (session('business.currency_symbol_placement') ?? 'before');
+            $symbol = ! empty($business_details) ? $business_details->currency_symbol : (session('currency')['symbol'] ?? '');
 
             if ($currency_symbol_placement == 'after') {
                 $formatted = $formatted.' '.$symbol;

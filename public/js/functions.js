@@ -99,6 +99,16 @@ function __currency_trans_from_en(
         precision = __quantity_precision;
     }
 
+    if (!is_quantity && parseInt(precision, 10) === 0) {
+        var parsedVal = parseFloat(input);
+        if (!isNaN(parsedVal)) {
+            input = Math.round(parsedVal);
+            if (Object.is(input, -0)) {
+                input = 0;
+            }
+        }
+    }
+
     return accounting.formatMoney(input, symbol, precision, thousand, decimal, format);
 }
 

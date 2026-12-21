@@ -1163,10 +1163,13 @@ class GRNController extends Controller
                 }
             }
 
+            $trimmedInv = trim((string) $request->invoice_number);
+            $trimmedVeh = trim((string) $request->vehicle_number);
+
             // Check for duplicate invoice number (excluding current GRN) for the same supplier in the same financial year
             if ($transactionForLines) {
                 $samePoInvExists = GRN::where('purchase_id', $transactionForLines->id)
-                    ->where('invoice_number', trim((string) $request->invoice_number))
+                    ->where('invoice_number', $trimmedInv)
                     ->where('id', '!=', $id)
                     ->where('is_draft', 0)
                     ->exists();
@@ -1204,7 +1207,7 @@ class GRNController extends Controller
                 $fy_start = Carbon::create($start_year, $start_month, 1)->startOfDay()->toDateTimeString();
                 $fy_end = Carbon::create($end_year, $end_month, 1)->endOfMonth()->endOfDay()->toDateTimeString();
 
-                $duplicateInv = GRN::where('invoice_number', $request->invoice_number)
+                $duplicateInv = GRN::where('invoice_number', $trimmedInv)
                     ->where('id', '!=', $id)
                     ->whereBetween(DB::raw("COALESCE(custom_grn_date, created_at)"), [$fy_start, $fy_end])
                     ->whereHas('purchase', function ($query) use ($contact_id) {
@@ -1227,8 +1230,8 @@ class GRNController extends Controller
             // Update GRN fields
             $grn->purchase_id = $request->purchase_id;
             $grn->ref_no = $request->ref_no;
-            $grn->vehicle_number = $request->vehicle_number;
-            $grn->invoice_number = $request->invoice_number;
+            $grn->vehicle_number = $trimmedVeh;
+            $grn->invoice_number = $trimmedInv;
             $grn->received_quantity = $request->received_quantity;
             $grn->bags = $request->bags;
             $grn->gross_weight = $request->gross_weight;

@@ -134,10 +134,21 @@
         <td class="{{$hide_tax}}">
             <div class="input-group">
                 <select name="purchases[{{ $row_count }}][purchase_line_tax_id]" class="form-control select2 input-sm purchase_line_tax_id" placeholder="'Please Select'">
-                    <option value="" data-tax_amount="0" @if( $hide_tax == 'hide' )
+                    @php
+                        $is_exempted_product = ($product->exempted_status === 'exempted');
+                        $selected_tax_is_zero = false;
+                        foreach ($taxes as $t_check) {
+                            if ($tax_id == $t_check->id && (float) $t_check->amount == 0.0) {
+                                $selected_tax_is_zero = true;
+                                break;
+                            }
+                        }
+                        $force_none_tax = ($hide_tax == 'hide') || ($is_exempted_product && ! $selected_tax_is_zero);
+                    @endphp
+                    <option value="" data-tax_amount="0" @if( $force_none_tax )
                     selected @endif >@lang('lang_v1.none')</option>
                     @foreach($taxes as $tax)
-                        <option value="{{ $tax->id }}" data-tax_amount="{{ $tax->amount }}" @if( $tax_id == $tax->id && $hide_tax != 'hide') selected @endif >{{ $tax->name }}</option>
+                        <option value="{{ $tax->id }}" data-tax_amount="{{ $tax->amount }}" @if( ! $force_none_tax && $tax_id == $tax->id ) selected @endif >{{ $tax->name }}</option>
                     @endforeach
                 </select>
                 {!! Form::hidden('purchases[' . $row_count . '][item_tax]', 0, ['class' => 'purchase_product_unit_tax']); !!}

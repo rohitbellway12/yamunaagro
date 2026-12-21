@@ -86,6 +86,45 @@ class SellPosController extends Controller
     }
 
     /**
+     * Calculate total GST from non-exempted line items using each product's HSN tax rate.
+     */
+    private function calculateProductTaxTotal(array $products): float
+    {
+        if (empty($products)) {
+            return 0.0;
+        }
+
+        $productIds = array_values(array_unique(array_filter(array_column($products, 'product_id'))));
+        if (empty($productIds)) {
+            return 0.0;
+        }
+
+        $productsById = Product::whereIn('id', $productIds)->get()->keyBy('id');
+        $taxIds = $productsById->pluck('tax')->filter()->unique()->values()->all();
+        $taxRatesById = ! empty($taxIds) ? TaxRate::whereIn('id', $taxIds)->get()->keyBy('id') : collect();
+
+        $calTax = 0.0;
+        foreach ($products as $p_line) {
+            $p_id = $p_line['product_id'] ?? null;
+            if (! $p_id) {
+                continue;
+            }
+            $product_obj = $productsById->get($p_id);
+            if ($product_obj && $product_obj->exempted_status !== 'exempted' && ! empty($product_obj->tax)) {
+                $tax_rate = $taxRatesById->get($product_obj->tax);
+                if (! empty($tax_rate) && $tax_rate->amount > 0) {
+                    $u_price = (float) str_replace(',', '', $p_line['unit_price_inc_tax'] ?? 0);
+                    $qty = (float) str_replace(',', '', $p_line['quantity'] ?? 0);
+                    $subtotal_inc = $u_price * $qty;
+                    $calTax += $subtotal_inc - ($subtotal_inc / (1 + ($tax_rate->amount / 100)));
+                }
+            }
+        }
+
+        return $calTax;
+    }
+
+    /**
      * Display a listing of the resource.
      *
      * @return \Illuminate\Http\Response
@@ -443,26 +482,7 @@ class SellPosController extends Controller
                 $input['is_kitchen_order'] = request()->get('is_kitchen_order');
             }
 
-            $calTax = 0;
-            if (!empty($input['products'])) {
-                foreach ($input['products'] as $p_line) {
-                    $p_id = $p_line['product_id'] ?? null;
-                    if ($p_id) {
-                        $product_obj = Product::find($p_id);
-                        if ($product_obj && $product_obj->exempted_status !== 'exempted' && !empty($product_obj->tax)) {
-                            $tax_rate = TaxRate::find($product_obj->tax);
-                            if (!empty($tax_rate) && $tax_rate->amount > 0) {
-                                $u_price = (float) str_replace(',', '', $p_line['unit_price_inc_tax'] ?? 0);
-                                $qty = (float) ($p_line['quantity'] ?? 0);
-                                $subtotal_inc = $u_price * $qty;
-                                $tax_for_line = $subtotal_inc - ($subtotal_inc / (1 + ($tax_rate->amount / 100)));
-                                $calTax += $tax_for_line;
-                            }
-                        }
-                    }
-                }
-            }
-            $input['calculated_tax'] = $calTax;
+            $input['calculated_tax'] = $this->calculateProductTaxTotal($input['products'] ?? []);
             $manualInvoiceNo = trim((string) $request->input('invoice_no', ''));
             $input['invoice_no'] = $manualInvoiceNo !== '' ? $manualInvoiceNo : null;
             if ($manualInvoiceNo !== '') {
@@ -1327,6 +1347,7 @@ class SellPosController extends Controller
                     ? $input['broker_id']
                     : null;
                 $input['is_driver_declaration'] = $request->has('is_driver_declaration') ? 1 : 0;
+                $input['calculated_tax'] = $this->calculateProductTaxTotal($input['products'] ?? []);
 
                 // Begin transaction
                 DB::beginTransaction();

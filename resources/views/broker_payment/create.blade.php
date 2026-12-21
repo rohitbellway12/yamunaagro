@@ -190,7 +190,7 @@
 
 @section('content')
 @php
-    $maxPayable = max(0, round((float) $total_due, 2));
+    $maxPayable = max(0, round((float) $total_due, 0));
     $oldSelectedIds = collect(old('transaction_ids', []))->map(fn ($id) => (int) $id)->all();
 @endphp
 <div class="bp-wrap">
@@ -221,22 +221,22 @@
     <div class="bp-kpi-grid">
         <div class="bp-kpi-card is-blue">
             <div class="bp-kpi-label"><i class="fa fa-calculator"></i> Total Gross Commission</div>
-            <div class="bp-kpi-value">₹{{ number_format($total_commission, 2) }}</div>
+            <div class="bp-kpi-value">₹{{ number_format($total_commission, 0) }}</div>
             <div class="bp-kpi-sub">Based on Final GRN received weight</div>
         </div>
         <div class="bp-kpi-card is-amber">
             <div class="bp-kpi-label"><i class="fa fa-percent"></i> TDS (5% &gt; ₹15k/FY)</div>
-            <div class="bp-kpi-value">₹{{ number_format($total_tds ?? 0, 2) }}</div>
-            <div class="bp-kpi-sub">Net Payable: <strong>₹{{ number_format($net_commission ?? $total_commission, 2) }}</strong></div>
+            <div class="bp-kpi-value">₹{{ number_format($total_tds ?? 0, 0) }}</div>
+            <div class="bp-kpi-sub">Net Payable: <strong>₹{{ number_format($net_commission ?? $total_commission, 0) }}</strong></div>
         </div>
         <div class="bp-kpi-card is-green">
             <div class="bp-kpi-label"><i class="fa fa-check-circle"></i> Total Paid</div>
-            <div class="bp-kpi-value">₹{{ number_format($total_paid, 2) }}</div>
+            <div class="bp-kpi-value">₹{{ number_format($total_paid, 0) }}</div>
             <div class="bp-kpi-sub">Already paid to broker</div>
         </div>
         <div class="bp-kpi-card is-red">
             <div class="bp-kpi-label"><i class="fa fa-exclamation-circle"></i> Remaining Due (After TDS)</div>
-            <div class="bp-kpi-value">₹{{ number_format($maxPayable, 2) }}</div>
+            <div class="bp-kpi-value">₹{{ number_format($maxPayable, 0) }}</div>
             <div class="bp-kpi-sub">Overall maximum allowed payment</div>
         </div>
     </div>
@@ -244,13 +244,13 @@
     @if($maxPayable <= 0)
         <div class="alert alert-info">
             <i class="fa fa-info-circle"></i>
-            All net dues after TDS for <strong>{{ $broker->name }}</strong> are already settled (Remaining Due: ₹0.00). New payment cannot be recorded until further GRN commission accrues.
+            All net dues after TDS for <strong>{{ $broker->name }}</strong> are already settled (Remaining Due: ₹0). New payment cannot be recorded until further GRN commission accrues.
         </div>
     @endif
 
     {!! Form::open(['url' => route('broker-payments.store'), 'method' => 'post', 'id' => 'broker_payment_form']) !!}
         <input type="hidden" name="broker_id" value="{{ $broker->id }}">
-        <input type="hidden" id="overall_max_due" value="{{ number_format($maxPayable, 2, '.', '') }}">
+        <input type="hidden" id="overall_max_due" value="{{ number_format($maxPayable, 0, '.', '') }}">
 
         @if($payablePurchases->isNotEmpty() && $maxPayable > 0)
         <!-- Card 1: Purchase Order Selection & Date Range Filter -->
@@ -333,19 +333,19 @@
                                             data-ref="{{ $po->ref_no }}"
                                             data-po-date="{{ $po->po_date }}"
                                             data-ton="{{ $po->received_ton }}"
-                                            data-gross="{{ number_format($po->gross_commission, 2, '.', '') }}"
-                                            data-tds="{{ number_format($po->tds_amount, 2, '.', '') }}"
-                                            data-paid="{{ number_format($po->paid_amount, 2, '.', '') }}"
-                                            data-due="{{ number_format($po->due_amount, 2, '.', '') }}"
+                                            data-gross="{{ number_format($po->gross_commission, 0, '.', '') }}"
+                                            data-tds="{{ number_format($po->tds_amount, 0, '.', '') }}"
+                                            data-paid="{{ number_format($po->paid_amount, 0, '.', '') }}"
+                                            data-due="{{ number_format($po->due_amount, 0, '.', '') }}"
                                             {{ $isChecked ? 'checked' : '' }}>
                                     </td>
                                     <td><strong>{{ $po->ref_no }}</strong></td>
                                     <td>{{ $po->po_date_label }}</td>
                                     <td class="text-right">{{ number_format($po->received_ton, 2) }} Ton</td>
-                                    <td class="text-right">₹{{ number_format($po->gross_commission, 2) }}</td>
-                                    <td class="text-right text-warning">₹{{ number_format($po->tds_amount, 2) }}</td>
-                                    <td class="text-right text-muted">₹{{ number_format($po->paid_amount, 2) }}</td>
-                                    <td class="text-right"><strong class="text-danger">₹{{ number_format($po->due_amount, 2) }}</strong></td>
+                                    <td class="text-right">₹{{ number_format($po->gross_commission, 0) }}</td>
+                                    <td class="text-right text-warning">₹{{ number_format($po->tds_amount, 0) }}</td>
+                                    <td class="text-right text-muted">₹{{ number_format($po->paid_amount, 0) }}</td>
+                                    <td class="text-right"><strong class="text-danger">₹{{ number_format($po->due_amount, 0) }}</strong></td>
                                 </tr>
                             @endforeach
                             <tr id="bp_no_po_match_row" style="display:none;">
@@ -358,7 +358,7 @@
                 </div>
 
                 <div class="bp-selection-bar is-accumulative" id="po_selection_summary">
-                    <span><i class="fa fa-info-circle"></i> <strong>Accumulative Mode:</strong> No PO checked — paying against overall remaining due (₹{{ number_format($maxPayable, 2) }}).</span>
+                    <span><i class="fa fa-info-circle"></i> <strong>Accumulative Mode:</strong> No PO checked — paying against overall remaining due (₹{{ number_format($maxPayable, 0) }}).</span>
                 </div>
             </div>
         </div>
@@ -369,7 +369,7 @@
             <div class="bp-card-header">
                 <h3><i class="fa fa-money"></i> Payment Details</h3>
                 <span class="label {{ $maxPayable > 0 ? 'label-danger' : 'label-success' }}" id="header_max_badge">
-                    Max Payable: ₹{{ number_format($maxPayable, 2) }}
+                    Max Payable: ₹{{ number_format($maxPayable, 0) }}
                 </span>
             </div>
 
@@ -383,16 +383,16 @@
                                 <input type="number"
                                     name="amount"
                                     id="broker_pay_amount"
-                                    value="{{ old('amount', number_format($maxPayable, 2, '.', '')) }}"
-                                    step="0.01"
-                                    min="{{ $maxPayable > 0 ? '0.01' : '0' }}"
-                                    max="{{ number_format($maxPayable, 2, '.', '') }}"
+                                    value="{{ old('amount', number_format($maxPayable, 0, '.', '')) }}"
+                                    step="1"
+                                    min="{{ $maxPayable > 0 ? '1' : '0' }}"
+                                    max="{{ number_format($maxPayable, 0, '.', '') }}"
                                     class="form-control"
                                     {{ $maxPayable <= 0 ? 'readonly' : 'required' }}>
                             </div>
                             <p class="help-block" style="margin-bottom:0;">
-                                Max: <strong id="current_max_payable_text">₹{{ number_format($maxPayable, 2) }}</strong>
-                                &bull; Due left after pay: <strong id="remaining_after_pay">₹0.00</strong>
+                                Max: <strong id="current_max_payable_text">₹{{ number_format($maxPayable, 0) }}</strong>
+                                &bull; Due left after pay: <strong id="remaining_after_pay">₹0</strong>
                             </p>
                             <span class="text-danger" id="amount_error_msg" style="display:none; font-size:12px; font-weight:600;"></span>
                         </div>
@@ -472,7 +472,7 @@
         var $checkAllVisible = $('#bp_check_all_visible');
 
         function formatInr(num) {
-            return '₹' + (parseFloat(num) || 0).toFixed(2);
+            return '₹' + Math.round(parseFloat(num) || 0).toLocaleString('en-IN');
         }
 
         function updateMasterToggle() {
@@ -524,15 +524,15 @@
             updateMasterToggle();
 
             if (count === 0) {
-                currentMaxAllowed = overallMaxDue;
-                $amountInput.attr('max', currentMaxAllowed.toFixed(2));
+                currentMaxAllowed = Math.round(overallMaxDue);
+                $amountInput.attr('max', String(currentMaxAllowed));
                 $maxPayableText.text(formatInr(currentMaxAllowed));
                 $headerBadge.text('Max Payable: ' + formatInr(currentMaxAllowed));
                 $summaryBox.addClass('is-accumulative').html(
                     '<span><i class="fa fa-info-circle"></i> <strong>Accumulative Mode:</strong> No PO checked — paying against overall remaining due (' + formatInr(overallMaxDue) + ').</span>'
                 );
                 if (autoFillAmount) {
-                    $amountInput.val(currentMaxAllowed.toFixed(2));
+                    $amountInput.val(String(currentMaxAllowed));
                 }
                 validateBrokerAmount(false);
                 return;
@@ -553,8 +553,8 @@
                 sumDue += parseFloat($cb.data('due')) || 0;
             });
 
-            currentMaxAllowed = Math.min(Math.round(sumDue * 100) / 100, overallMaxDue);
-            $amountInput.attr('max', currentMaxAllowed.toFixed(2));
+            currentMaxAllowed = Math.min(Math.round(sumDue), Math.round(overallMaxDue));
+            $amountInput.attr('max', String(currentMaxAllowed));
             $maxPayableText.text(formatInr(currentMaxAllowed));
             $headerBadge.text('Selected Max: ' + formatInr(currentMaxAllowed));
 
@@ -570,7 +570,7 @@
             $summaryBox.removeClass('is-accumulative').html(leftHtml + rightHtml);
 
             if (autoFillAmount) {
-                $amountInput.val(currentMaxAllowed.toFixed(2));
+                $amountInput.val(String(currentMaxAllowed));
             }
             validateBrokerAmount(false);
         }
@@ -592,15 +592,15 @@
 
             if (val <= 0) {
                 $amountInput.addClass('bp-input-invalid');
-                $errorMsg.text('Amount to Pay must be greater than ₹0.00.').show();
+                $errorMsg.text('Amount to Pay must be greater than ₹0.').show();
                 $submitBtn.prop('disabled', true);
                 if (showToast && typeof toastr !== 'undefined') {
-                    toastr.error('Amount to Pay must be greater than ₹0.00.');
+                    toastr.error('Amount to Pay must be greater than ₹0.');
                 }
                 return false;
             }
 
-            if (Math.round(val * 100) > Math.round(currentMaxAllowed * 100)) {
+            if (Math.round(val) > Math.round(currentMaxAllowed)) {
                 $amountInput.addClass('bp-input-invalid');
                 var label = $('.bp-po-checkbox:checked').length > 0
                     ? 'Selected POs Payable'

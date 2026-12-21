@@ -47,6 +47,14 @@ class SetSessionData
             //set current financial year to session
             $financial_year = $business_util->getCurrentFinancialYear($business->id);
             $request->session()->put('financial_year', $financial_year);
+        } elseif ($request->session()->has('business') && (int) data_get($request->session()->get('business'), 'currency_precision') === 3) {
+            $biz = $request->session()->get('business');
+            if (!empty($biz->id)) {
+                $freshBusiness = Business::find($biz->id);
+                if ($freshBusiness) {
+                    $request->session()->put('business', $freshBusiness);
+                }
+            }
         }
 
         return $next($request);

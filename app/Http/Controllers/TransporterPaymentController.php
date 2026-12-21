@@ -136,8 +136,8 @@ class TransporterPaymentController extends Controller
             $grn_exists = SellGrn::where('transaction_id', $inputs['transaction_id'])->exists();
             $inputs['payment_type'] = $grn_exists ? 'final' : 'advance';
 
-            $inputs['amount'] = $this->transactionUtil->num_uf($inputs['amount']);
-            $inputs['kasar'] = $this->transactionUtil->num_uf($inputs['kasar']);
+            $inputs['amount'] = round((float) $this->transactionUtil->num_uf($inputs['amount']));
+            $inputs['kasar'] = round((float) $this->transactionUtil->num_uf($inputs['kasar']));
 
             try {
                 $inputs['payment_date'] = $this->transactionUtil->uf_date($inputs['payment_date'], true);
@@ -205,8 +205,8 @@ class TransporterPaymentController extends Controller
 
             $inputs = $request->except(['_token', '_method']);
 
-            $inputs['amount'] = $this->transactionUtil->num_uf($inputs['amount']);
-            $inputs['kasar'] = $this->transactionUtil->num_uf($inputs['kasar']);
+            $inputs['amount'] = round((float) $this->transactionUtil->num_uf($inputs['amount']));
+            $inputs['kasar'] = round((float) $this->transactionUtil->num_uf($inputs['kasar']));
             $inputs['payment_date'] = $this->transactionUtil->uf_date($inputs['payment_date'], true);
 
             if ($inputs['method'] == 'custom_pay_1') {

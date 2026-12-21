@@ -95,7 +95,7 @@ class BrokerPaymentController extends Controller
             $broker = Broker::where('business_id', $business_id)->findOrFail($request->input('broker_id'));
             $brokerUtil = app(\App\Utils\BrokerUtil::class);
             $ledgerData = $brokerUtil->getLedgerData($business_id, $broker, 'all');
-            $remainingDue = round((float) ($ledgerData['overall']['remaining_due'] ?? 0), 2);
+            $remainingDue = round((float) ($ledgerData['overall']['remaining_due'] ?? 0), 0);
             $payablePurchases = $brokerUtil->getPayablePurchases($business_id, $broker, $ledgerData)->keyBy('transaction_id');
 
             $selectedIds = collect($request->input('transaction_ids', []))
@@ -107,7 +107,7 @@ class BrokerPaymentController extends Controller
 
             $input = $request->only(['broker_id', 'amount', 'method', 'payment_date', 'note', 'payment_ref_no']);
             $input['business_id'] = $business_id;
-            $input['amount'] = round((float) $this->transactionUtil->num_uf($input['amount']), 2);
+            $input['amount'] = round((float) $this->transactionUtil->num_uf($input['amount']), 0);
 
             if ($input['amount'] <= 0) {
                 return redirect()->back()->withInput()->with('status', [
@@ -132,20 +132,20 @@ class BrokerPaymentController extends Controller
                             'msg' => 'One or more selected Purchase Orders are invalid or already paid.',
                         ]);
                     }
-                    $selectedPoDueSum = round($selectedPoDueSum + $payablePurchases[$txId]->due_amount, 2);
+                    $selectedPoDueSum = round($selectedPoDueSum + $payablePurchases[$txId]->due_amount, 0);
                 }
 
-                $maxForSelection = round(min($selectedPoDueSum, $remainingDue), 2);
+                $maxForSelection = round(min($selectedPoDueSum, $remainingDue), 0);
                 if ($input['amount'] > $maxForSelection) {
                     return redirect()->back()->withInput()->with('status', [
                         'success' => false,
-                        'msg' => 'Amount to Pay (₹' . number_format($input['amount'], 2) . ') cannot exceed selected POs due (₹' . number_format($maxForSelection, 2) . ').',
+                        'msg' => 'Amount to Pay (₹' . number_format($input['amount'], 0) . ') cannot exceed selected POs due (₹' . number_format($maxForSelection, 0) . ').',
                     ]);
                 }
             } elseif ($input['amount'] > $remainingDue) {
                 return redirect()->back()->withInput()->with('status', [
                     'success' => false,
-                    'msg' => 'Amount to Pay (₹' . number_format($input['amount'], 2) . ') cannot exceed Remaining Due after TDS (₹' . number_format($remainingDue, 2) . ').',
+                    'msg' => 'Amount to Pay (₹' . number_format($input['amount'], 0) . ') cannot exceed Remaining Due after TDS (₹' . number_format($remainingDue, 0) . ').',
                 ]);
             }
 
@@ -171,7 +171,7 @@ class BrokerPaymentController extends Controller
                         break;
                     }
                     $poDue = (float) $payablePurchases[$txId]->due_amount;
-                    $allocated = round(min($remainingToAllocate, $poDue), 2);
+                    $allocated = round(min($remainingToAllocate, $poDue), 0);
                     if ($allocated > 0) {
                         $allocRows[] = [
                             'broker_payment_id' => $payment->id,
@@ -180,7 +180,7 @@ class BrokerPaymentController extends Controller
                             'created_at' => $now,
                             'updated_at' => $now,
                         ];
-                        $remainingToAllocate = round($remainingToAllocate - $allocated, 2);
+                        $remainingToAllocate = round($remainingToAllocate - $allocated, 0);
                     }
                 }
 

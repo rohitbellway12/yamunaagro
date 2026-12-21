@@ -639,7 +639,7 @@ class ReportController extends Controller
                 ->editColumn('unit_price', function ($row) use ($allowed_selling_price_group) {
                     $html = '';
                     if (auth()->user()->can('access_default_selling_price')) {
-                        $html .= $this->transactionUtil->num_f($row->unit_price, true);
+                        $html .= $this->transactionUtil->num_price_f($row->unit_price, true);
                     }
 
                     if ($allowed_selling_price_group) {
@@ -1121,10 +1121,10 @@ class ReportController extends Controller
                     $d = '';
                     if ($row->discount_amount !== 0) {
                         $symbol = $row->discount_type != 'percentage';
-                        $d .= $this->transactionUtil->num_f($row->discount_amount, $symbol);
-
                         if ($row->discount_type == 'percentage') {
-                            $d .= '%';
+                            $d .= $this->transactionUtil->num_price_f($row->discount_amount, false, null, 2) . '%';
+                        } else {
+                            $d .= $this->transactionUtil->num_f($row->discount_amount, $symbol);
                         }
                     }
 
@@ -2050,7 +2050,7 @@ class ReportController extends Controller
                 })
                 ->editColumn('transaction_date', '{{@format_date($transaction_date)}}')
                 ->editColumn('unit_purchase_price', function ($row) {
-                    return $this->transactionUtil->num_f($row->unit_purchase_price, true);
+                    return $this->transactionUtil->num_price_f($row->unit_purchase_price, true);
                 })
                 ->editColumn('supplier', '@if(!empty($supplier_business_name)) {{$supplier_business_name}},<br>@endif {{$supplier}}')
                 ->rawColumns(['ref_no', 'unit_purchase_price', 'subtotal', 'purchase_qty', 'quantity_adjusted', 'supplier'])
@@ -2193,7 +2193,7 @@ class ReportController extends Controller
                 ->editColumn('transaction_date', '{{@format_datetime($transaction_date)}}')
                 ->editColumn('unit_sale_price', function ($row) {
                     return '<span class="unit_sale_price" data-orig-value="' . $row->unit_sale_price . '">'
-                        . $this->transactionUtil->num_f($row->unit_sale_price, true) . '</span>';
+                        . $this->transactionUtil->num_price_f($row->unit_sale_price, true) . '</span>';
                 })
                 ->editColumn('sell_qty', function ($row) {
                     // ignore child sell line of combo product
@@ -2212,11 +2212,11 @@ class ReportController extends Controller
                 })
                 ->editColumn('unit_price', function ($row) {
                     return '<span class="unit_price" data-orig-value="' . $row->unit_price . '">'
-                        . $this->transactionUtil->num_f($row->unit_price, true) . '</span>';
+                        . $this->transactionUtil->num_price_f($row->unit_price, true) . '</span>';
                 })
                 ->editColumn('discount_amount', '
                     @if($discount_type == "percentage")
-                        {{@num_format($discount_amount)}} %
+                        {{ rtrim(rtrim(number_format((float) $discount_amount, 2), "0"), ".") }} %
                     @elseif($discount_type == "fixed")
                         {{@num_format($discount_amount)}}
                     @endif
@@ -3633,7 +3633,7 @@ class ReportController extends Controller
                 ->editColumn('purchase_price', function ($row) {
                     return '<span 
                     class="purchase_price" data-orig-value="' . $row->purchase_price . '">'
-                        . $this->transactionUtil->num_f($row->purchase_price, true) . '</span>';
+                        . $this->transactionUtil->num_price_f($row->purchase_price, true) . '</span>';
                 })
                 ->editColumn('sell_date', '@if(!empty($sell_line_id)) {{@format_datetime($sell_date)}} @else {{@format_datetime($stock_adjustment_date)}} @endif')
                 ->editColumn('sale_invoice_no', function ($row) {
@@ -4169,7 +4169,7 @@ class ReportController extends Controller
                     return $this->transactionUtil->num_f($row->sell_qty, false, null, true) . ' ' . $row->unit;
                 })
                 ->editColumn('unit_price', function ($row) {
-                    return '<span data-orig-value="' . $row->unit_price . '">' . $this->transactionUtil->num_f($row->unit_price) . '</span>';
+                    return '<span data-orig-value="' . $row->unit_price . '">' . $this->transactionUtil->num_price_f($row->unit_price) . '</span>';
                 })
                 ->editColumn('line_total', function ($row) {
                     return '<span data-orig-value="' . $row->line_total . '">' . $this->transactionUtil->num_f($row->line_total) . '</span>';
@@ -4186,7 +4186,7 @@ class ReportController extends Controller
                         return $this->transactionUtil->num_f($discount);
                     }
                 )
-                ->editColumn('tax_percent', '@if(!empty($tax_percent)){{@num_format($tax_percent)}}% @endif
+                ->editColumn('tax_percent', '@if(!empty($tax_percent)){{ rtrim(rtrim(number_format((float) $tax_percent, 2), "0"), ".") }}% @endif
                     ')
                 ->editColumn('customer', '@if(!empty($supplier_business_name)) {{$supplier_business_name}},<br>@endif {{$customer}}')
                 ->rawColumns($raw_cols)
@@ -4313,7 +4313,7 @@ class ReportController extends Controller
                     return $this->transactionUtil->num_f($row->purchase_qty, false, null, true) . ' ' . $row->unit;
                 })
                 ->editColumn('unit_price', function ($row) {
-                    return '<span data-orig-value="' . $row->unit_price . '">' . $this->transactionUtil->num_f($row->unit_price) . '</span>';
+                    return '<span data-orig-value="' . $row->unit_price . '">' . $this->transactionUtil->num_price_f($row->unit_price) . '</span>';
                 })
                 ->editColumn('line_total', function ($row) {
                     return '<span data-orig-value="' . $row->line_total . '">' . $this->transactionUtil->num_f($row->line_total) . '</span>';
@@ -4330,7 +4330,7 @@ class ReportController extends Controller
                         return $this->transactionUtil->num_f($discount);
                     }
                 )
-                ->editColumn('tax_percent', '@if(!empty($tax_percent)){{@num_format($tax_percent)}}% @endif
+                ->editColumn('tax_percent', '@if(!empty($tax_percent)){{ rtrim(rtrim(number_format((float) $tax_percent, 2), "0"), ".") }}% @endif
                     ')
                 ->editColumn('supplier', '@if(!empty($supplier_business_name)) {{$supplier_business_name}},<br>@endif {{$supplier}}')
                 ->rawColumns($raw_cols)

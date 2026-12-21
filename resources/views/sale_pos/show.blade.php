@@ -303,7 +303,7 @@
                                     <td><b>(-)</b></td>
                                     <td>
                                         <div class="pull-right"><span class="display_currency"
-                                                @if ($sell->discount_type == 'fixed') data-currency_symbol="true" @endif>{{ $sell->discount_amount }}</span>
+                                                @if ($sell->discount_type == 'fixed') data-currency_symbol="true" @elseif ($sell->discount_type == 'percentage') data-precision="2" @endif>{{ $sell->discount_amount }}</span>
                                             @if ($sell->discount_type == 'percentage')
                                                 {{ '%' }}
                                             @endif

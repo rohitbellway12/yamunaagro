@@ -137,7 +137,7 @@ class BrokerUtil
             ->get()
             ->map(function ($row) use ($brokerageRate) {
                 $qty = (float) ($row->received_qty ?? 0);
-                $gross = round(($qty / 1000) * $brokerageRate, 2);
+                $gross = round(($qty / 1000) * $brokerageRate, 0);
                 $invLabel = !empty($row->invoice_number) ? ' (Inv: ' . $row->invoice_number . ')' : '';
 
                 return (object) [
@@ -181,7 +181,7 @@ class BrokerUtil
             ->get()
             ->map(function ($row) use ($brokerageRate) {
                 $qty = (float) ($row->received_qty ?? 0);
-                $gross = round(($qty / 1000) * $brokerageRate, 2);
+                $gross = round(($qty / 1000) * $brokerageRate, 0);
 
                 return (object) [
                     'source_id' => $row->source_id,
@@ -215,10 +215,10 @@ class BrokerUtil
                 $fyTracking[$fy] = ['gross' => 0.0, 'tds' => 0.0];
             }
 
-            $fyTracking[$fy]['gross'] = round($fyTracking[$fy]['gross'] + $entry->amount, 2);
+            $fyTracking[$fy]['gross'] = round($fyTracking[$fy]['gross'] + $entry->amount, 0);
             if ($fyTracking[$fy]['gross'] > self::TDS_THRESHOLD) {
-                $targetTotalTds = round($fyTracking[$fy]['gross'] * self::TDS_RATE, 2);
-                $deltaTds = round($targetTotalTds - $fyTracking[$fy]['tds'], 2);
+                $targetTotalTds = round($fyTracking[$fy]['gross'] * self::TDS_RATE, 0);
+                $deltaTds = round($targetTotalTds - $fyTracking[$fy]['tds'], 0);
                 $entry->is_tds_catchup = ($fyTracking[$fy]['tds'] == 0.0 && $deltaTds > 0);
                 $entry->tds_amount = $deltaTds;
                 $fyTracking[$fy]['tds'] = $targetTotalTds;
@@ -247,7 +247,7 @@ class BrokerUtil
                     'fy_key' => $this->getFinancialYearKey($payment->payment_date),
                     'ref_no' => implode(' | ', $refParts),
                     'received_qty' => null,
-                    'amount' => round((float) $payment->amount, 2),
+                    'amount' => round((float) $payment->amount, 0),
                     'tds_amount' => 0.0,
                     'is_tds_catchup' => false,
                     'type' => 'debit',
@@ -269,11 +269,11 @@ class BrokerUtil
             ->values();
 
         // Overall totals (across all FYs)
-        $totalGross = round($commissions->sum('amount'), 2);
-        $totalTds = round($commissions->sum('tds_amount'), 2);
-        $totalNet = round($totalGross - $totalTds, 2);
-        $totalPaid = round($payments->sum('amount'), 2);
-        $remainingDue = round($totalNet - $totalPaid, 2);
+        $totalGross = round($commissions->sum('amount'), 0);
+        $totalTds = round($commissions->sum('tds_amount'), 0);
+        $totalNet = round($totalGross - $totalTds, 0);
+        $totalPaid = round($payments->sum('amount'), 0);
+        $remainingDue = round($totalNet - $totalPaid, 0);
 
         $currentFyKey = $this->getFinancialYearKey(Carbon::now());
         $currentFyGross = $fyTracking[$currentFyKey]['gross'] ?? 0.0;
@@ -291,9 +291,9 @@ class BrokerUtil
                 $entryDt = Carbon::parse($entry->date)->toDateTimeString();
                 if ($entryDt < $startDt) {
                     if ($entry->type === 'credit') {
-                        $openingBalance = round($openingBalance + ($entry->amount - $entry->tds_amount), 2);
+                        $openingBalance = round($openingBalance + ($entry->amount - $entry->tds_amount), 0);
                     } else {
-                        $openingBalance = round($openingBalance - $entry->amount, 2);
+                        $openingBalance = round($openingBalance - $entry->amount, 0);
                     }
                 }
             }
@@ -309,18 +309,18 @@ class BrokerUtil
         $runningBalance = $openingBalance;
         foreach ($ledger as $item) {
             if ($item->type === 'credit') {
-                $runningBalance = round($runningBalance + ($item->amount - $item->tds_amount), 2);
+                $runningBalance = round($runningBalance + ($item->amount - $item->tds_amount), 0);
             } else {
-                $runningBalance = round($runningBalance - $item->amount, 2);
+                $runningBalance = round($runningBalance - $item->amount, 0);
             }
             $item->balance = $runningBalance;
         }
 
         $periodReceivedQty = $ledger->where('type', 'credit')->sum('received_qty');
-        $periodGross = round($ledger->where('type', 'credit')->sum('amount'), 2);
-        $periodTds = round($ledger->where('type', 'credit')->sum('tds_amount'), 2);
-        $periodNet = round($periodGross - $periodTds, 2);
-        $periodPaid = round($ledger->where('type', 'debit')->sum('amount'), 2);
+        $periodGross = round($ledger->where('type', 'credit')->sum('amount'), 0);
+        $periodTds = round($ledger->where('type', 'credit')->sum('tds_amount'), 0);
+        $periodNet = round($periodGross - $periodTds, 0);
+        $periodPaid = round($ledger->where('type', 'debit')->sum('amount'), 0);
 
         return [
             'ledger' => $ledger,
@@ -343,7 +343,7 @@ class BrokerUtil
                 'current_fy' => $currentFyKey,
                 'current_fy_gross' => $currentFyGross,
                 'current_fy_tds' => $currentFyTds,
-                'current_fy_threshold_remaining' => max(0.0, round(self::TDS_THRESHOLD - $currentFyGross, 2)),
+                'current_fy_threshold_remaining' => max(0.0, round(self::TDS_THRESHOLD - $currentFyGross, 0)),
             ],
         ];
     }
@@ -381,7 +381,7 @@ class BrokerUtil
         // Distribute each FY's exact TDS proportionally (5%) across all POs in that FY
         $poFyTds = [];
         foreach ($commissions->groupBy('fy_key') as $fyKey => $fyRows) {
-            $fyTotalTds = round((float) ($fyTracking[$fyKey]['tds'] ?? 0.0), 2);
+            $fyTotalTds = round((float) ($fyTracking[$fyKey]['tds'] ?? 0.0), 0);
             if ($fyTotalTds <= 0) {
                 continue;
             }
@@ -393,13 +393,13 @@ class BrokerUtil
 
             foreach ($poKeys as $idx => $txId) {
                 if ($idx === $lastIdx) {
-                    $tdsForPoFy = round($fyTotalTds - $allocatedFyTds, 2);
+                    $tdsForPoFy = round($fyTotalTds - $allocatedFyTds, 0);
                 } else {
-                    $poFyGross = round((float) $poGroups[$txId]->sum('amount'), 2);
-                    $tdsForPoFy = round($poFyGross * self::TDS_RATE, 2);
-                    $allocatedFyTds = round($allocatedFyTds + $tdsForPoFy, 2);
+                    $poFyGross = round((float) $poGroups[$txId]->sum('amount'), 0);
+                    $tdsForPoFy = round($poFyGross * self::TDS_RATE, 0);
+                    $allocatedFyTds = round($allocatedFyTds + $tdsForPoFy, 0);
                 }
-                $poFyTds[$txId] = round(($poFyTds[$txId] ?? 0.0) + $tdsForPoFy, 2);
+                $poFyTds[$txId] = round(($poFyTds[$txId] ?? 0.0) + $tdsForPoFy, 0);
             }
         }
 
@@ -408,11 +408,11 @@ class BrokerUtil
             ->map(function ($rows, $transactionId) use ($pivotAllocated, $legacyAllocated, $poFyTds) {
                 $first = $rows->first();
                 $qty = round((float) $rows->sum('received_qty'), 2);
-                $gross = round((float) $rows->sum('amount'), 2);
-                $tds = round((float) ($poFyTds[$transactionId] ?? 0.0), 2);
-                $net = round(max(0.0, $gross - $tds), 2);
-                $paid = round((float) ($pivotAllocated[$transactionId] ?? 0) + (float) ($legacyAllocated[$transactionId] ?? 0), 2);
-                $due = round(max(0.0, $net - $paid), 2);
+                $gross = round((float) $rows->sum('amount'), 0);
+                $tds = round((float) ($poFyTds[$transactionId] ?? 0.0), 0);
+                $net = round(max(0.0, $gross - $tds), 0);
+                $paid = round((float) ($pivotAllocated[$transactionId] ?? 0) + (float) ($legacyAllocated[$transactionId] ?? 0), 0);
+                $due = round(max(0.0, $net - $paid), 0);
 
                 $poDateRaw = $first->po_date ?? $rows->max('date');
                 $poDateObj = Carbon::parse($poDateRaw);

@@ -708,8 +708,10 @@
 							}
 							
 							$half_percent = round($tax_percent / 2, 2) + 0;
-							$half_tax = number_format($raw_tax / 2, 2, '.', ',');
-							$zero_tax = number_format(0, 2, '.', ',');
+							$rounded_total_tax = round($raw_tax);
+							$cgst_amount = (int) round($rounded_total_tax / 2);
+							$sgst_amount = (int) ($rounded_total_tax - $cgst_amount);
+							$zero_tax = number_format(0, 0, '.', ',');
 						@endphp
 
 						@if($is_igst)
@@ -723,13 +725,13 @@
 							<tr>
 								<th>CGST ({{ $half_percent }}%)</th>
 								<td class="text-right">
-									(+) {{ (!empty($currency_symbol) ? $currency_symbol . ' ' : '') . $half_tax }}
+									(+) {{ (!empty($currency_symbol) ? $currency_symbol . ' ' : '') . number_format($cgst_amount, 0, '.', ',') }}
 								</td>
 							</tr>
 							<tr>
 								<th>SGST ({{ $half_percent }}%)</th>
 								<td class="text-right">
-									(+) {{ (!empty($currency_symbol) ? $currency_symbol . ' ' : '') . $half_tax }}
+									(+) {{ (!empty($currency_symbol) ? $currency_symbol . ' ' : '') . number_format($sgst_amount, 0, '.', ',') }}
 								</td>
 							</tr>
 							<tr>

@@ -45,7 +45,7 @@ class TransactionUtil extends Util
         $invoice_scheme_id = !empty($input['invoice_scheme_id']) ? $input['invoice_scheme_id'] : null;
         $invoice_no = !empty($input['invoice_no']) ? $input['invoice_no'] : $this->getInvoiceNumber($business_id, $input['status'], $input['location_id'], $invoice_scheme_id, $sale_type);
 
-        $final_total = $uf_data ? $this->num_uf($input['final_total']) : $input['final_total'];
+        $final_total = round((float) ($uf_data ? $this->num_uf($input['final_total']) : $input['final_total']));
 
         // for including shipping charge in final total or freight charge
         // if (isset($input['shipping_charges'])) {
@@ -197,7 +197,7 @@ class TransactionUtil extends Util
             $invoice_scheme_id = !empty($input['invoice_scheme_id']) ? $input['invoice_scheme_id'] : null;
             $invoice_no = $this->getInvoiceNumber($business_id, $input['status'], $transaction->location_id, $invoice_scheme_id);
         }
-        $final_total = $uf_data ? $this->num_uf($input['final_total']) : $input['final_total'];
+        $final_total = round((float) ($uf_data ? $this->num_uf($input['final_total']) : $input['final_total']));
 
         $pay_term_number = isset($input['pay_term_number']) ? $input['pay_term_number'] : null;
         $pay_term_type = isset($input['pay_term_type']) ? $input['pay_term_type'] : null;
@@ -216,10 +216,10 @@ class TransactionUtil extends Util
             'contact_id' => $input['contact_id'],
             'customer_group_id' => $input['customer_group_id'],
             'total_before_tax' => $invoice_total['total_before_tax'],
-            'tax_id' => $input['tax_rate_id'],
+            'tax_id' => !empty($input['tax_rate_id']) ? $input['tax_rate_id'] : null,
             'discount_type' => $input['discount_type'],
             'discount_amount' => $uf_data ? $this->num_uf($input['discount_amount']) : $input['discount_amount'],
-            'tax_amount' => $invoice_total['tax'],
+            'tax_amount' => isset($input['calculated_tax']) ? $input['calculated_tax'] : $invoice_total['tax'],
             'final_total' => $final_total,
             'tax_type' => $input['tax_type'] ?? null,
             'eway_bill_no' => $input['eway_bill_no'] ?? null,
@@ -762,7 +762,7 @@ class TransactionUtil extends Util
                 $edit_ids[] = $payment['payment_id'];
                 $this->editPaymentLine($payment, $transaction, $uf_data);
             } else {
-                $payment_amount = $uf_data ? $this->num_uf($payment['amount']) : $payment['amount'];
+                $payment_amount = round((float) ($uf_data ? $this->num_uf($payment['amount']) : $payment['amount']));
                 if ($payment['method'] == 'advance' && $payment_amount > $contact_balance) {
                     throw new AdvanceBalanceNotAvailable(__('lang_v1.required_advance_balance_not_available'));
                 }
@@ -890,7 +890,7 @@ class TransactionUtil extends Util
             unset($payment['denominations']);
         }
 
-        $payment['amount'] = $uf_data ? $this->num_uf($payment['amount']) : $payment['amount'];
+        $payment['amount'] = round((float) ($uf_data ? $this->num_uf($payment['amount']) : $payment['amount']));
 
         $tp = TransactionPayment::where('id', $payment_id)
             ->first();
@@ -1691,7 +1691,7 @@ class TransactionUtil extends Util
                             $output['payments'][] =
                                 [
                                     'method' => $method . ($value['is_return'] == 1 ? ' (' . $il->change_return_label . ')(-)' : ''),
-                                    'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                    'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                     'date' => $this->format_date($value['paid_on'], false, $business_details),
                                 ];
                             if ($value['is_return'] == 1) {
@@ -1700,35 +1700,35 @@ class TransactionUtil extends Util
                             $output['payments'][] =
                                 [
                                     'method' => $method . (!empty($value['card_transaction_number']) ? (', Transaction Number:' . $value['card_transaction_number']) : ''),
-                                    'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                    'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                     'date' => $this->format_date($value['paid_on'], false, $business_details),
                                 ];
                         } elseif ($value['method'] == 'cheque') {
                             $output['payments'][] =
                                 [
                                     'method' => $method . (!empty($value['cheque_number']) ? (', Cheque Number:' . $value['cheque_number']) : ''),
-                                    'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                    'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                     'date' => $this->format_date($value['paid_on'], false, $business_details),
                                 ];
                         } elseif ($value['method'] == 'bank_transfer') {
                             $output['payments'][] =
                                 [
                                     'method' => $method . (!empty($value['bank_account_number']) ? (', Account Number:' . $value['bank_account_number']) : ''),
-                                    'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                    'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                     'date' => $this->format_date($value['paid_on'], false, $business_details),
                                 ];
                         } elseif ($value['method'] == 'advance') {
                             $output['payments'][] =
                                 [
                                     'method' => $method,
-                                    'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                    'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                     'date' => $this->format_date($value['paid_on'], false, $business_details),
                                 ];
                         } elseif ($value['method'] == 'other') {
                             $output['payments'][] =
                                 [
                                     'method' => $method,
-                                    'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                    'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                     'date' => $this->format_date($value['paid_on'], false, $business_details),
                                 ];
                         }
@@ -1738,7 +1738,7 @@ class TransactionUtil extends Util
                                 $output['payments'][] =
                                     [
                                         'method' => $method . (!empty($value['transaction_no']) ? (', ' . trans('lang_v1.transaction_no') . ':' . $value['transaction_no']) : ''),
-                                        'amount' => $this->num_f($value['amount'], $show_currency, $business_details),
+                                        'amount' => $this->num_round_f($value['amount'], $show_currency, $business_details),
                                         'date' => $this->format_date($value['paid_on'], false, $business_details),
                                     ];
                             }
@@ -1751,16 +1751,16 @@ class TransactionUtil extends Util
         $output['additional_expenses'] = [];
 
         if (!empty($transaction->additional_expense_value_1) && !empty($transaction->additional_expense_key_1)) {
-            $output['additional_expenses'][$transaction->additional_expense_key_1] = $this->num_f($transaction->additional_expense_value_1, $show_currency, $business_details);
+            $output['additional_expenses'][$transaction->additional_expense_key_1] = $this->num_round_f($transaction->additional_expense_value_1, $show_currency, $business_details);
         }
         if (!empty($transaction->additional_expense_value_2) && !empty($transaction->additional_expense_key_2)) {
-            $output['additional_expenses'][$transaction->additional_expense_key_2] = $this->num_f($transaction->additional_expense_value_2, $show_currency, $business_details);
+            $output['additional_expenses'][$transaction->additional_expense_key_2] = $this->num_round_f($transaction->additional_expense_value_2, $show_currency, $business_details);
         }
         if (!empty($transaction->additional_expense_value_3) && !empty($transaction->additional_expense_key_3)) {
-            $output['additional_expenses'][$transaction->additional_expense_key_3] = $this->num_f($transaction->additional_expense_value_3, $show_currency, $business_details);
+            $output['additional_expenses'][$transaction->additional_expense_key_3] = $this->num_round_f($transaction->additional_expense_value_3, $show_currency, $business_details);
         }
         if (!empty($transaction->additional_expense_value_4) && !empty($transaction->additional_expense_key_4)) {
-            $output['additional_expenses'][$transaction->additional_expense_key_4] = $this->num_f($transaction->additional_expense_value_4, $show_currency, $business_details);
+            $output['additional_expenses'][$transaction->additional_expense_key_4] = $this->num_round_f($transaction->additional_expense_value_4, $show_currency, $business_details);
         }
 
         // Check for barcode
@@ -2197,7 +2197,7 @@ class TransactionUtil extends Util
                 'base_unit_name' => $base_unit_name,
                 'base_unit_multiplier' => !empty($line->multiplier) && $line->multiplier != 1 ? $this->num_f($line->multiplier, false, $business_details) : 1,
                 'orig_quantity' => $this->num_round_f($line->orig_quantity, false, $business_details),
-                'unit_price' => $this->num_f($line->unit_price, false, $business_details),
+                'unit_price' => $this->num_price_f($line->unit_price, false, $business_details),
                 'unit_price_uf' => $line->unit_price,
                 'tax' => $this->num_round_f($line->item_tax, false, $business_details),
                 'tax_id' => $line->tax_id,
@@ -2205,12 +2205,12 @@ class TransactionUtil extends Util
                 'tax_name' => !empty($tax_details) ? $tax_details->name : null,
                 'tax_percent' => !empty($tax_details) ? $tax_details->amount : null,
                 // Field for 3rd column
-                'unit_price_inc_tax' => $this->num_f($line->unit_price_inc_tax, false, $business_details),
+                'unit_price_inc_tax' => $this->num_price_f($line->unit_price_inc_tax, false, $business_details),
                 'unit_price_inc_tax_uf' => $line->unit_price_inc_tax,
-                'unit_price_exc_tax' => $this->num_f($line->unit_price, false, $business_details),
-                'base_unit_price' => $this->num_f($base_unit_price, false, $business_details),
+                'unit_price_exc_tax' => $this->num_price_f($line->unit_price, false, $business_details),
+                'base_unit_price' => $this->num_price_f($base_unit_price, false, $business_details),
                 'price_exc_tax' => $line->quantity * $line->unit_price,
-                'unit_price_before_discount' => $this->num_f($line->unit_price_before_discount, false, $business_details),
+                'unit_price_before_discount' => $this->num_price_f($line->unit_price_before_discount, false, $business_details),
                 'unit_price_before_discount_uf' => $line->unit_price_before_discount,
                 // Fields for 4th column
                 'line_total' => $this->num_round_f($line->unit_price_inc_tax * $line->quantity, false, $business_details),
@@ -2260,16 +2260,16 @@ class TransactionUtil extends Util
                 }
             }
 
-            $line_array['line_discount'] = method_exists($line, 'get_discount_amount') ? $this->num_f($line->get_discount_amount(), false, $business_details) : 0;
+            $line_array['line_discount'] = method_exists($line, 'get_discount_amount') ? $this->num_round_f($line->get_discount_amount(), false, $business_details) : 0;
             $line_array['line_discount_uf'] = method_exists($line, 'get_discount_amount') ? $line->get_discount_amount() : 0;
 
             if ($line->line_discount_type == 'percentage') {
-                $line_array['line_discount'] .= ' (' . $this->num_f($line->line_discount_amount, false, $business_details) . '%)';
+                $line_array['line_discount'] .= ' (' . $this->num_price_f($line->line_discount_amount, false, $business_details, 2) . '%)';
 
-                $line_array['line_discount_percent'] = $this->num_f($line->line_discount_amount, false, $business_details);
+                $line_array['line_discount_percent'] = $this->num_price_f($line->line_discount_amount, false, $business_details, 2);
             }
 
-            $line_array['total_line_discount'] = $this->num_f($line_array['line_discount_uf'] * $line_array['quantity_uf'], false, $business_details);
+            $line_array['total_line_discount'] = $this->num_round_f($line_array['line_discount_uf'] * $line_array['quantity_uf'], false, $business_details);
 
             if ($il->show_brand == 1) {
                 $line_array['brand'] = !empty($brand->name) ? $brand->name : '';
@@ -2330,14 +2330,14 @@ class TransactionUtil extends Util
                         'name' => $product->name,
                         'variation' => (empty($variation->name) || $variation->name == 'DUMMY') ? '' : $variation->name,
                         // Field for 2nd column
-                        'quantity' => $this->num_f($modifier_line->quantity, false, $business_details),
+                        'quantity' => $this->num_f($modifier_line->quantity, false, $business_details, true),
                         'units' => !empty($unit->short_name) ? $unit->short_name : '',
                         // Field for 3rd column
-                        'unit_price_inc_tax' => $this->num_f($modifier_line->unit_price_inc_tax, false, $business_details),
-                        'unit_price_exc_tax' => $this->num_f($modifier_line->unit_price, false, $business_details),
+                        'unit_price_inc_tax' => $this->num_price_f($modifier_line->unit_price_inc_tax, false, $business_details),
+                        'unit_price_exc_tax' => $this->num_price_f($modifier_line->unit_price, false, $business_details),
                         'price_exc_tax' => $modifier_line->quantity * $modifier_line->unit_price,
                         // Fields for 4th column
-                        'line_total' => $this->num_f($modifier_line->unit_price_inc_tax * $line->quantity, false, $business_details),
+                        'line_total' => $this->num_round_f($modifier_line->unit_price_inc_tax * $line->quantity, false, $business_details),
                     ];
 
                     if ($il->show_sku == 1) {
@@ -2411,14 +2411,14 @@ class TransactionUtil extends Util
                 // Field for 2nd column
                 'quantity' => $this->num_f($line->quantity_returned, false, $business_details, true),
                 'units' => $unit_name,
-                'unit_price' => $this->num_f($line->unit_price, false, $business_details),
-                'tax' => $this->num_f($line->item_tax, false, $business_details),
+                'unit_price' => $this->num_price_f($line->unit_price, false, $business_details),
+                'tax' => $this->num_round_f($line->item_tax, false, $business_details),
                 'tax_name' => !empty($tax_details) ? $tax_details->name : null,
                 // Field for 3rd column
-                'unit_price_inc_tax' => $this->num_f($line->unit_price_inc_tax, false, $business_details),
-                'unit_price_exc_tax' => $this->num_f($line->unit_price, false, $business_details),
+                'unit_price_inc_tax' => $this->num_price_f($line->unit_price_inc_tax, false, $business_details),
+                'unit_price_exc_tax' => $this->num_price_f($line->unit_price, false, $business_details),
                 // Fields for 4th column
-                'line_total' => $this->num_f($line->unit_price_inc_tax * $line->quantity_returned, false, $business_details),
+                'line_total' => $this->num_round_f($line->unit_price_inc_tax * $line->quantity_returned, false, $business_details),
             ];
             $line_array['line_discount'] = 0;
 
@@ -4198,7 +4198,7 @@ class TransactionUtil extends Util
             'tax_id' => null,
             'discount_type' => $input['discount_type'],
             'discount_amount' => $this->num_uf($input['discount_amount']),
-            'tax_amount' => $invoice_total['tax'],
+            'tax_amount' => isset($input['calculated_tax']) ? $input['calculated_tax'] : $invoice_total['tax'],
             'final_total' => $this->num_uf($input['final_total']),
             'additional_notes' => !empty($input['additional_notes']) ? $input['additional_notes'] : null,
             'created_by' => $user_id,
@@ -6383,7 +6383,7 @@ class TransactionUtil extends Util
             'discount_type' => $discount['discount_type'],
             'discount_amount' => $uf_number ? $this->num_uf($discount['discount_amount']) : $discount['discount_amount'],
             'tax_id' => $input['tax_id'],
-            'tax_amount' => $invoice_total['tax'],
+            'tax_amount' => isset($input['calculated_tax']) ? $input['calculated_tax'] : $invoice_total['tax'],
             'total_before_tax' => $invoice_total['total_before_tax'],
             'final_total' => $invoice_total['final_total'],
         ];
@@ -6662,7 +6662,7 @@ class TransactionUtil extends Util
         $logo = $invoice_layout->show_logo != 0 && !empty($invoice_layout->logo) && file_exists(public_path('uploads/invoice_logos/' . $invoice_layout->logo)) ? asset('uploads/invoice_logos/' . $invoice_layout->logo) : false;
 
         $word_format = $invoice_layout->common_settings['num_to_word_format'] ? $invoice_layout->common_settings['num_to_word_format'] : 'international';
-        $total_in_words = $this->numToWord($purchase->final_total, null, $word_format);
+        $total_in_words = $this->numToWord(round((float) $purchase->final_total), null, $word_format);
 
         $custom_labels = json_decode(session('business.custom_labels'), true);
 

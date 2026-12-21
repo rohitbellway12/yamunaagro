@@ -266,7 +266,7 @@
 					{{@format_quantity($purchase_line->quantity)}}
 				</td>
 				<td>
-					@format_currency($purchase_line->purchase_price)
+					@format_currency_price($purchase_line->purchase_price)
 				</td>
 				<td>
 					@php 

@@ -431,9 +431,9 @@
         }
 
         function setPayableAmount(amount) {
-            amount = amount > 0 ? amount : 0;
+            amount = amount > 0 ? Math.round(amount) : 0;
             $('#tp_calc_payable').text(__currency_trans_from_en(amount));
-            $('#payment_amount').val(amount.toFixed(2)).trigger('change');
+            $('#payment_amount').val(String(amount)).trigger('change');
         }
 
         function refreshPayableAmount() {
@@ -480,8 +480,8 @@
                     }
                     $('#tp_tds').text(isDriverDeclaration ? '0 (Checked)' : __currency_trans_from_en(tds));
 
-                    $('#tp_qty').text(__number_f(qty));
-                    $('#tp_freight_rate').text(__number_f(result.freight_rate));
+                    $('#tp_qty').text(__number_f(qty, false, false, __quantity_precision));
+                    $('#tp_freight_rate').text(__number_f(result.freight_rate, false, false, 2));
                     $('#tp_freight_amount').text(__number_f(result.freight_amount));
                     $('#tp_paid_amount').text(__number_f(result.paid_amount));
                     $('#tp_kasar_paid').text(__number_f(result.kasar_paid));
@@ -502,17 +502,17 @@
                             'label label-success');
                         $('#rec_weight_div').show();
                         $('#calc_payment_div, #calc_payable_div').show();
-                        $('#tp_received_weight').text(__number_f(result.grn.received_weight));
+                        $('#tp_received_weight').text(__number_f(result.grn.received_weight, false, false, __quantity_precision));
                         $('#h_received_weight').val(result.grn.received_weight);
                         $('#h_gross_weight').val(result.grn.gross_weight);
 
-                        var kasar = (qty - result.grn.received_weight) * result.freight_rate;
+                        var kasar = Math.round((qty - result.grn.received_weight) * result.freight_rate);
                         $('#tp_calc_kasar').text(__currency_trans_from_en(kasar));
 
-                        var payment = result.grn.received_weight * result.freight_rate;
-                        var due = payment - result.paid_amount - result.kasar_paid - tds;
+                        var payment = Math.round(result.grn.received_weight * result.freight_rate);
+                        var due = Math.round(payment - result.paid_amount - result.kasar_paid - tds);
                         $('#tp_calc_payment').text(__currency_trans_from_en(payment));
-                        $('#h_base_payable').val(due.toFixed(2));
+                        $('#h_base_payable').val(String(due));
                         refreshPayableAmount();
 
                         $('#advance_help').hide();

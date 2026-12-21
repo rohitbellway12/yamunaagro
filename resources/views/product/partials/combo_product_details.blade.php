@@ -37,23 +37,23 @@
 					</td>
 					@can('view_purchase_price')
 						<td>
-							<span class="display_currency" data-currency_symbol="true">{{ $variation['variation']->default_purchase_price }}</span>
+							<span class="display_currency" data-currency_symbol="true" data-precision="4">{{ $variation['variation']->default_purchase_price }}</span>
 						</td>
 						<td>
-							<span class="display_currency" data-currency_symbol="true">{{ $variation['variation']->dpp_inc_tax }}</span>
+							<span class="display_currency" data-currency_symbol="true" data-precision="4">{{ $variation['variation']->dpp_inc_tax }}</span>
 						</td>
 					@endcan
 					@can('access_default_selling_price')
 						@can('view_purchase_price')
 						<td>
-							{{ @num_format($variation['variation']->profit_percent) }}
+							{{ rtrim(rtrim(number_format((float) $variation['variation']->profit_percent, 2), '0'), '.') }}%
 						</td>
 						@endcan
 						<td>
-							<span class="display_currency" data-currency_symbol="true">{{ $variation['variation']->default_sell_price }}</span>
+							<span class="display_currency" data-currency_symbol="true" data-precision="4">{{ $variation['variation']->default_sell_price }}</span>
 						</td>
 						<td>
-							<span class="display_currency" data-currency_symbol="true">{{ $variation['variation']->sell_price_inc_tax }}</span>
+							<span class="display_currency" data-currency_symbol="true" data-precision="4">{{ $variation['variation']->sell_price_inc_tax }}</span>
 						</td>
 					@endcan
 					<td>
@@ -74,6 +74,6 @@
 	</div>
 	<div class="col-md-12 text-right">
 		<strong>@lang('product.default_selling_price'): </strong> 
-		<span class="display_currency" data-currency_symbol="true">{{$product->variations->first()->sell_price_inc_tax}}</span>
+		<span class="display_currency" data-currency_symbol="true" data-precision="4">{{$product->variations->first()->sell_price_inc_tax}}</span>
 	</div>
 </div>

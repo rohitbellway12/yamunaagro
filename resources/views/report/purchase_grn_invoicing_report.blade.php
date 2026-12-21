@@ -13,6 +13,11 @@
 
     $reportRows = [];
     $suppliers = [];
+    $invoiceNumbers = [];
+    $poNumbers = [];
+    $productNames = [];
+    $brokerNames = [];
+    $paymentMethods = [];
     $totalQty = 0;
     $totalAmount = 0;
     $totalPaid = 0;
@@ -23,9 +28,25 @@
         $data = $invoiceRows->first();
         $supplierName = !empty($data->supplier_name) ? $data->supplier_name : $data->s_name;
         $cityName = !empty($data->city) ? $data->city : '--';
+        $invNo = trim((string) ($data->invoice_number ?? ''));
+        $poNo = trim((string) ($data->ref_no ?? ''));
+        $brokerName = trim((string) ($data->name ?? ''));
+        $payMethod = trim((string) ($data->payment_method ?? ''));
 
         if ($supplierName && !in_array($supplierName, $suppliers)) {
             $suppliers[] = $supplierName;
+        }
+        if ($invNo !== '' && !in_array($invNo, $invoiceNumbers)) {
+            $invoiceNumbers[] = $invNo;
+        }
+        if ($poNo !== '' && !in_array($poNo, $poNumbers)) {
+            $poNumbers[] = $poNo;
+        }
+        if ($brokerName !== '' && !in_array($brokerName, $brokerNames)) {
+            $brokerNames[] = $brokerName;
+        }
+        if ($payMethod !== '' && !in_array(strtolower($payMethod), array_map('strtolower', $paymentMethods))) {
+            $paymentMethods[] = ucfirst($payMethod);
         }
 
         $receivedQty = 0;
@@ -45,8 +66,13 @@
             $grossAmount += $lineGross;
             $discountAmount += $lineDiscount;
 
+            $pName = trim((string) ($line->product_name ?? 'N/A'));
+            if ($pName !== '' && $pName !== 'N/A' && !in_array($pName, $productNames)) {
+                $productNames[] = $pName;
+            }
+
             $products[] = [
-                'name' => $line->product_name ?? 'N/A',
+                'name' => $pName,
                 'qty' => $lineQty,
                 'rate' => $rate,
                 'amount' => $lineAmount,
@@ -74,6 +100,7 @@
             'supplier' => $supplierName,
             'city' => $cityName,
             'products' => $products,
+            'product_names_str' => implode('||', array_map(fn($p) => strtolower($p['name']), $products)),
             'received_qty' => $receivedQty,
             'gross_amount' => $grossAmount,
             'discount_amount' => $discountAmount,
@@ -84,6 +111,11 @@
     }
 
     sort($suppliers);
+    sort($invoiceNumbers);
+    sort($poNumbers);
+    sort($productNames);
+    sort($brokerNames);
+    sort($paymentMethods);
     $pendingAmount = max(0, $totalAmount - $totalPaid);
 @endphp
 
@@ -243,9 +275,34 @@
 
     .filter-grid {
         display: grid;
-        grid-template-columns: minmax(240px, 1.4fr) minmax(210px, 1fr) 150px 150px auto;
-        gap: 10px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
         align-items: end;
+    }
+
+    .filter-actions-cell {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .filter-reset {
+        height: 40px;
+        border-radius: 10px;
+        border: 1px solid #dbe3ef;
+        background: #f8fafc;
+        color: #475569;
+        padding: 0 14px;
+        font-weight: 600;
+        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+    }
+
+    .filter-reset:hover {
+        background: #e2e8f0;
     }
 
     .filter-label {
@@ -783,7 +840,7 @@
         <div class="summary-card">
             <div>
                 <div class="summary-label">Invoices</div>
-                <div class="summary-value">{{ count($reportRows) }}</div>
+                <div class="summary-value" id="summary-invoices">{{ count($reportRows) }}</div>
             </div>
             <div class="summary-chip chip-blue"><i class="fas fa-receipt"></i></div>
         </div>
@@ -791,7 +848,7 @@
         <div class="summary-card">
             <div>
                 <div class="summary-label">Received Qty</div>
-                <div class="summary-value">{{ number_format($totalQty, 0) }}</div>
+                <div class="summary-value" id="summary-qty">{{ number_format($totalQty, 0) }}</div>
             </div>
             <div class="summary-chip chip-slate"><i class="fas fa-weight-hanging"></i></div>
         </div>
@@ -799,7 +856,7 @@
         <div class="summary-card">
             <div>
                 <div class="summary-label">Final Amount</div>
-                <div class="summary-value">Rs. {{ round($totalAmount) }}</div>
+                <div class="summary-value" id="summary-amount">Rs. {{ round($totalAmount) }}</div>
             </div>
             <div class="summary-chip chip-green"><i class="fas fa-rupee-sign"></i></div>
         </div>
@@ -807,7 +864,7 @@
         <div class="summary-card">
             <div>
                 <div class="summary-label">Pending</div>
-                <div class="summary-value">Rs. {{ round($pendingAmount) }}</div>
+                <div class="summary-value" id="summary-pending">Rs. {{ round($pendingAmount) }}</div>
             </div>
             <div class="summary-chip chip-amber"><i class="fas fa-clock"></i></div>
         </div>
@@ -824,6 +881,32 @@
             </div>
 
             <div>
+                <label class="filter-label">Invoice No.</label>
+                <div class="filter-control">
+                    <i class="fas fa-file-invoice"></i>
+                    <select id="invoice-filter" class="form-control select2" style="width: 100%;">
+                        <option value="">All Invoices</option>
+                        @foreach ($invoiceNumbers as $invNo)
+                            <option value="{{ $invNo }}">{{ $invNo }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="filter-label">PO Ref No.</label>
+                <div class="filter-control">
+                    <i class="fas fa-clipboard-list"></i>
+                    <select id="po-filter" class="form-control select2" style="width: 100%;">
+                        <option value="">All POs</option>
+                        @foreach ($poNumbers as $poNo)
+                            <option value="{{ $poNo }}">{{ $poNo }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div>
                 <label class="filter-label">Supplier</label>
                 <div class="filter-control">
                     <i class="fas fa-user-tie"></i>
@@ -831,6 +914,58 @@
                         <option value="">All Suppliers</option>
                         @foreach ($suppliers as $supplier)
                             <option value="{{ $supplier }}">{{ $supplier }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="filter-label">Product</label>
+                <div class="filter-control">
+                    <i class="fas fa-boxes"></i>
+                    <select id="product-filter" class="form-control select2" style="width: 100%;">
+                        <option value="">All Products</option>
+                        @foreach ($productNames as $productName)
+                            <option value="{{ $productName }}">{{ $productName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="filter-label">Broker</label>
+                <div class="filter-control">
+                    <i class="fas fa-handshake"></i>
+                    <select id="broker-filter" class="form-control select2" style="width: 100%;">
+                        <option value="">All Brokers</option>
+                        <option value="__none__">Direct / No Broker</option>
+                        @foreach ($brokerNames as $brokerName)
+                            <option value="{{ $brokerName }}">{{ $brokerName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="filter-label">Payment Status</label>
+                <div class="filter-control">
+                    <i class="fas fa-check-circle"></i>
+                    <select id="payment-status-filter" class="form-control select2" style="width: 100%;">
+                        <option value="">All Status</option>
+                        <option value="unpaid">Unpaid / Pending</option>
+                        <option value="paid">Paid</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="filter-label">Payment Mode</label>
+                <div class="filter-control">
+                    <i class="fas fa-credit-card"></i>
+                    <select id="payment-method-filter" class="form-control select2" style="width: 100%;">
+                        <option value="">All Modes</option>
+                        @foreach ($paymentMethods as $pm)
+                            <option value="{{ strtolower($pm) }}">{{ $pm }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -852,10 +987,14 @@
                 </div>
             </div>
 
-            <div>
+            <div class="filter-actions-cell">
                 <button id="filter-btn" class="filter-apply" type="button">
                     <i class="fas fa-filter"></i>
                     Apply
+                </button>
+                <button id="reset-filters-btn" class="filter-reset" type="button">
+                    <i class="fas fa-undo"></i>
+                    Reset
                 </button>
             </div>
         </div>
@@ -868,7 +1007,7 @@
                 <p class="report-card-subtitle">First two columns stay fixed while scrolling the remaining report data.</p>
             </div>
             <div>
-                <span class="record-count">{{ count($reportRows) }} Records</span>
+                <span class="record-count" id="record-count-badge">{{ count($reportRows) }} Records</span>
                 @can('purchase.payments')
                     <div class="selected-invoice-actions">
                         <span id="selected-invoice-count">0 selected</span>
@@ -913,7 +1052,18 @@
                             $rowDate = \Carbon\Carbon::parse($data->c_date ?? $data->grns_date)->format('d-m-Y');
                         @endphp
 
-                        <tr data-supplier="{{ strtolower($row['supplier']) }}" data-date="{{ $rowDate }}">
+                        <tr class="report-data-row"
+                            data-supplier="{{ strtolower($row['supplier']) }}"
+                            data-invoice="{{ strtolower(trim((string) ($data->invoice_number ?? ''))) }}"
+                            data-po="{{ strtolower(trim((string) ($data->ref_no ?? ''))) }}"
+                            data-products="{{ $row['product_names_str'] }}"
+                            data-broker="{{ strtolower(trim((string) ($data->name ?? ''))) }}"
+                            data-payment-status="{{ $row['paid_amount'] === null ? 'unpaid' : 'paid' }}"
+                            data-payment-method="{{ strtolower(trim((string) ($data->payment_method ?? ''))) }}"
+                            data-date="{{ $rowDate }}"
+                            data-qty="{{ $row['received_qty'] }}"
+                            data-final-amount="{{ round($row['final_amount']) }}"
+                            data-paid-amount="{{ $row['paid_amount'] === null ? 0 : round($row['paid_amount']) }}">
                             @can('purchase.payments')
                                 <td class="invoice-select-col">
                                     @if ($row['paid_amount'] === null && !empty($data->transaction_id) && !empty($data->contact_id))
@@ -1123,11 +1273,13 @@
         const { jsPDF } = window.jspdf;
 
         if (typeof jQuery !== 'undefined' && typeof jQuery.fn.select2 !== 'undefined') {
-            jQuery('#supplier-filter').select2({
-                placeholder: 'All Suppliers',
-                allowClear: true,
-                width: '100%'
-            });
+            jQuery('#invoice-filter').select2({ placeholder: 'All Invoices', allowClear: true, width: '100%' });
+            jQuery('#po-filter').select2({ placeholder: 'All POs', allowClear: true, width: '100%' });
+            jQuery('#supplier-filter').select2({ placeholder: 'All Suppliers', allowClear: true, width: '100%' });
+            jQuery('#product-filter').select2({ placeholder: 'All Products', allowClear: true, width: '100%' });
+            jQuery('#broker-filter').select2({ placeholder: 'All Brokers', allowClear: true, width: '100%' });
+            jQuery('#payment-status-filter').select2({ placeholder: 'All Status', allowClear: true, width: '100%', minimumResultsForSearch: -1 });
+            jQuery('#payment-method-filter').select2({ placeholder: 'All Modes', allowClear: true, width: '100%', minimumResultsForSearch: -1 });
         }
 
         function normalizeDate(value) {
@@ -1145,8 +1297,14 @@
         }
 
         function applyFilters() {
-            var searchFilter = (document.getElementById('search-input').value || '').toLowerCase();
-            var supplierFilter = ($('#supplier-filter').val() || '').toLowerCase();
+            var searchFilter = (document.getElementById('search-input').value || '').trim().toLowerCase();
+            var invoiceFilter = ($('#invoice-filter').val() || '').trim().toLowerCase();
+            var poFilter = ($('#po-filter').val() || '').trim().toLowerCase();
+            var supplierFilter = ($('#supplier-filter').val() || '').trim().toLowerCase();
+            var productFilter = ($('#product-filter').val() || '').trim().toLowerCase();
+            var brokerFilter = ($('#broker-filter').val() || '').trim().toLowerCase();
+            var payStatusFilter = ($('#payment-status-filter').val() || '').trim().toLowerCase();
+            var payMethodFilter = ($('#payment-method-filter').val() || '').trim().toLowerCase();
             var startDate = document.getElementById('start_date').value;
             var endDate = document.getElementById('end_date').value;
             var start = normalizeDate(startDate);
@@ -1155,34 +1313,109 @@
             if (start) start.setHours(0, 0, 0, 0);
             if (end) end.setHours(0, 0, 0, 0);
 
-            document.querySelectorAll('.modern-table tbody tr').forEach(function(row) {
+            var visibleCount = 0;
+            var sumQty = 0;
+            var sumAmount = 0;
+            var sumPaid = 0;
+
+            document.querySelectorAll('.modern-table tbody tr.report-data-row').forEach(function(row) {
                 var showRow = true;
                 var rowText = (row.textContent || row.innerText || '').toLowerCase();
+                var rowInvoice = (row.getAttribute('data-invoice') || '').toLowerCase();
+                var rowPo = (row.getAttribute('data-po') || '').toLowerCase();
                 var rowSupplier = (row.getAttribute('data-supplier') || '').toLowerCase();
+                var rowProducts = (row.getAttribute('data-products') || '').toLowerCase().split('||');
+                var rowBroker = (row.getAttribute('data-broker') || '').toLowerCase();
+                var rowPayStatus = (row.getAttribute('data-payment-status') || '').toLowerCase();
+                var rowPayMethod = (row.getAttribute('data-payment-method') || '').toLowerCase();
                 var rowDate = normalizeDate(row.getAttribute('data-date') || '');
 
                 if (searchFilter && rowText.indexOf(searchFilter) === -1) {
                     showRow = false;
                 }
 
-                if (showRow && supplierFilter && rowSupplier.indexOf(supplierFilter) === -1) {
+                if (showRow && invoiceFilter && rowInvoice !== invoiceFilter) {
                     showRow = false;
                 }
 
-                if (showRow && rowDate && (start || end)) {
-                    rowDate.setHours(0, 0, 0, 0);
+                if (showRow && poFilter && rowPo !== poFilter) {
+                    showRow = false;
+                }
 
-                    if (start && rowDate < start) showRow = false;
-                    if (end && rowDate > end) showRow = false;
+                if (showRow && supplierFilter && rowSupplier !== supplierFilter) {
+                    showRow = false;
+                }
+
+                if (showRow && productFilter && rowProducts.indexOf(productFilter) === -1) {
+                    showRow = false;
+                }
+
+                if (showRow && brokerFilter) {
+                    if (brokerFilter === '__none__') {
+                        if (rowBroker !== '') showRow = false;
+                    } else if (rowBroker !== brokerFilter) {
+                        showRow = false;
+                    }
+                }
+
+                if (showRow && payStatusFilter && rowPayStatus !== payStatusFilter) {
+                    showRow = false;
+                }
+
+                if (showRow && payMethodFilter && rowPayMethod !== payMethodFilter) {
+                    showRow = false;
+                }
+
+                if (showRow && (start || end)) {
+                    if (!rowDate) {
+                        showRow = false;
+                    } else {
+                        rowDate.setHours(0, 0, 0, 0);
+                        if (start && rowDate < start) showRow = false;
+                        if (end && rowDate > end) showRow = false;
+                    }
                 }
 
                 row.style.display = showRow ? '' : 'none';
+
+                if (!showRow) {
+                    var cb = row.querySelector('.report-invoice-checkbox');
+                    if (cb && cb.checked) {
+                        cb.checked = false;
+                    }
+                } else {
+                    visibleCount++;
+                    sumQty += parseFloat(row.getAttribute('data-qty')) || 0;
+                    sumAmount += parseFloat(row.getAttribute('data-final-amount')) || 0;
+                    sumPaid += parseFloat(row.getAttribute('data-paid-amount')) || 0;
+                }
             });
+
+            var sumPending = Math.max(0, sumAmount - sumPaid);
+            $('#summary-invoices').text(visibleCount);
+            $('#summary-qty').text(Math.round(sumQty).toLocaleString('en-US'));
+            $('#summary-amount').text('Rs. ' + Math.round(sumAmount));
+            $('#summary-pending').text('Rs. ' + Math.round(sumPending));
+            $('#record-count-badge').text(visibleCount + ' Records');
+            $('#select-visible-invoices').prop('checked', false);
+            if (typeof refreshSelectedInvoiceCount === 'function') {
+                refreshSelectedInvoiceCount();
+            }
         }
 
         document.getElementById('search-input').addEventListener('keyup', applyFilters);
         document.getElementById('filter-btn').addEventListener('click', applyFilters);
-        $('#supplier-filter').on('change', applyFilters);
+        $('#invoice-filter, #po-filter, #supplier-filter, #product-filter, #broker-filter, #payment-status-filter, #payment-method-filter, #start_date, #end_date').on('change', applyFilters);
+
+        document.getElementById('reset-filters-btn').addEventListener('click', function() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('start_date').value = '';
+            document.getElementById('end_date').value = '';
+            $('#invoice-filter, #po-filter, #supplier-filter, #product-filter, #broker-filter, #payment-status-filter, #payment-method-filter')
+                .val('')
+                .trigger('change.select2');
+            applyFilters();
+        });
 
         var $invoiceCheckboxes = $('.report-invoice-checkbox');
         var $paySelectedButton = $('#pay-selected-invoices');
@@ -1274,6 +1507,11 @@
 
         function getReportTableForExport() {
             var exportTable = document.querySelector('.modern-table').cloneNode(true);
+            exportTable.querySelectorAll('tbody tr').forEach(function(tr) {
+                if (tr.style.display === 'none') {
+                    tr.remove();
+                }
+            });
             exportTable.querySelectorAll('.invoice-select-col').forEach(function(cell) {
                 cell.remove();
             });

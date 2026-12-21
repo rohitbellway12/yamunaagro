@@ -189,6 +189,52 @@
 
     @component('components.widget', ['class' => 'box-primary'])
         <div class="row">
+            @php
+                $hsn_options = [];
+                foreach ($taxes as $tax_key => $tax_label) {
+                    if ($tax_key === '' || $tax_key === null) {
+                        continue;
+                    }
+                    $rate_val = isset($tax_attributes[$tax_key]['data-rate']) ? (float) $tax_attributes[$tax_key]['data-rate'] : null;
+                    if ($rate_val !== null) {
+                        $rate_text = ($rate_val == 0) ? '0% - Tax Exempted' : (rtrim(rtrim(number_format($rate_val, 2, '.', ''), '0'), '.') . '% GST');
+                        $hsn_options[$tax_key] = $tax_label . ' (' . $rate_text . ')';
+                    } else {
+                        $hsn_options[$tax_key] = $tax_label;
+                    }
+                }
+            @endphp
+            <!-- Applicable HSN / Tax Rate Dropdown (Always visible; auto-syncs Tax Exempted Status) -->
+            <div class="col-sm-4">
+                <div class="form-group">
+                    {!! Form::label('tax', __('Applicable HSN') . ':') !!}
+                    <div class="input-group">
+                        {!! Form::select('tax', $hsn_options, $product->tax, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2', 'id' => 'tax'], $tax_attributes); !!}
+                        <span class="input-group-btn">
+                            <button type="button" class="btn btn-default bg-white btn-flat btn-modal"
+                                data-href="{{action([\App\Http\Controllers\TaxRateController::class, 'create'])}}"
+                                data-toggle="modal"
+                                data-container=".tax_rate_modal">
+                                <i class="fa fa-plus-circle text-primary fa-lg"></i>
+                            </button>
+                        </span>
+                    </div>
+                    <small class="help-block" id="hsn_tax_hint" style="margin-bottom:0;"></small>
+                </div>
+            </div>
+            <style>
+                .select2-results__option .hsn-rate-meta,
+                .select2-selection__rendered .hsn-rate-meta {
+                    font-size: 11px;
+                    color: #8c8c8c;
+                    font-weight: 400;
+                    margin-left: 3px;
+                }
+                .select2-results__option--highlighted .hsn-rate-meta {
+                    color: #e5e7eb;
+                }
+            </style>
+
             <!-- Exempted / Non-Exempted Dropdown -->
             <div class="col-sm-4">
                 <div class="form-group">
@@ -202,24 +248,6 @@
                 </div>
             </div>
 
-            <!-- Applicable Tax Dropdown (Always visible) -->
-            <div class="col-sm-4">
-                <div class="form-group">
-                    {!! Form::label('tax', __('Applicable HSN') . ':') !!}
-                    <div class="input-group">
-                        {!! Form::select('tax', $taxes, $product->tax, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2', 'id' => 'tax'], $tax_attributes); !!}
-                        <span class="input-group-btn">
-                            <button class="btn btn-default bg-white btn-flat btn-modal"
-                                data-href="{{action([\App\Http\Controllers\TaxRateController::class, 'create'])}}"
-                                data-toggle="modal"
-                                data-container=".tax_rate_modal">
-                                <i class="fa fa-plus-circle text-primary fa-lg"></i>
-                            </button>
-                        </span>
-                    </div>
-                </div>
-            </div>
-
             <!-- Tax Type Hidden Input -->
             <input type="hidden" name="tax_type" id="tax_type" value="{{ $product->tax_type ?? 'exclusive' }}">
             
@@ -229,18 +257,21 @@
             <div class="clearfix"></div>
             <div class="container-fluid">
                 <div class="row" style="margin-left: 15px;">
+                    @php
+                        $first_variation = $product->variations->first();
+                    @endphp
                     <!-- Price Fields (Visible when Exempted is selected) -->
                     <div id="exempted_price_fields" style="display: {{ $product->exempted_status === 'exempted' ? 'block' : 'none' }};">
-                        <div class="col-sm-4">
+                        <div class="col-sm-4" id="buying_price_div">
                             <div class="form-group">
                                 {!! Form::label('buying_price', __('Buying Price') . ':') !!}
-                                {!! Form::text('buying_price', number_format($product->variations->first()->default_purchase_price, 2), ['class' => 'form-control input_number', 'required']); !!}
+                                {!! Form::text('buying_price', number_format((float)($first_variation->default_purchase_price ?? 0), 2, '.', ''), ['class' => 'form-control input_number', 'required', 'id' => 'buying_price']); !!}
                             </div>
                         </div>
-                        <div class="col-sm-4">
+                        <div class="col-sm-4" id="selling_price_div">
                             <div class="form-group">
                                 {!! Form::label('selling_price', __('lang_v1.selling_price') . ':') !!}
-                                {!! Form::text('selling_price', number_format($product->variations->first()->default_sell_price, 2), ['class' => 'form-control input_number', 'required']); !!}
+                                {!! Form::text('selling_price', number_format((float)($first_variation->default_sell_price ?? 0), 2, '.', ''), ['class' => 'form-control input_number', 'required', 'id' => 'selling_price']); !!}
                             </div>
                         </div>
                     </div>
@@ -292,122 +323,150 @@
 
    <script>
         $(document).ready(function() {
-            // Function to format number to 2 decimal places
-            function formatNumber(num) {
-                return parseFloat(num).toFixed(2);
+            var variation = {!! json_encode($product->variations->first()) !!};
+            var isSyncingTaxFields = false;
+
+            function formatHsnOption(option) {
+                if (!option.id) {
+                    return option.text;
+                }
+                var text = option.text || '';
+                var match = text.match(/^(.*?)\s*(\([^)]+\))$/);
+                if (!match) {
+                    return text;
+                }
+                var $wrap = $('<span></span>');
+                $wrap.append($('<span></span>').text(match[1]));
+                $wrap.append($('<span class="hsn-rate-meta"></span>').text(match[2]));
+                return $wrap;
             }
 
-            // Function to update price fields based on tax
-            function updatePriceFields() {
-                var taxId = $('#tax').val();
-                if (taxId) {
-                    $.ajax({
-                        url: '/get-tax-details/' + taxId,
-                        dataType: 'json',
-                        success: function(data) {
-                            var purchasePrice = parseFloat($('#single_dpp').val()) || 0;
-                            var sellingPrice = parseFloat($('#single_dsp').val()) || 0;
-                            
-                            if (purchasePrice > 0) {
-                                var taxAmount = purchasePrice * (data.rate / 100);
-                                var totalPurchasePrice = purchasePrice + taxAmount;
-                                $('#single_dpp_inc_tax').val(formatNumber(totalPurchasePrice));
-                            }
-                            
-                            if (sellingPrice > 0) {
-                                var taxAmount = sellingPrice * (data.rate / 100);
-                                var totalSellingPrice = sellingPrice + taxAmount;
-                                $('#single_dsp_inc_tax').val(formatNumber(totalSellingPrice));
-                            }
-                        }
-                    });
+            $('#tax').select2({
+                templateResult: formatHsnOption,
+                templateSelection: formatHsnOption
+            });
+
+            function formatPriceValue(num) {
+                var n = parseFloat(num);
+                return isNaN(n) ? '0' : String(parseFloat(n.toFixed(4)));
+            }
+
+            function updateHsnHint(rate) {
+                var $hint = $('#hsn_tax_hint');
+                if (!$('#tax').val()) {
+                    $hint.removeClass('text-success text-info').text('');
+                    return;
+                }
+                if (rate === 0) {
+                    $hint.removeClass('text-info').addClass('text-success').text('GST Rate: 0% -> Auto-selected Tax Exempted');
+                } else {
+                    $hint.removeClass('text-success').addClass('text-info').text('GST Rate: ' + rate + '% -> Auto-selected Tax Non Exempted (GST auto-applied)');
                 }
             }
 
-            // Function to pre-fill non-exempted fields
-            function prefillNonExemptedFields() {
-                // Get the variation data from the product
-                var variation = {!! json_encode($product->variations->first()) !!};
-                
-                if (variation) {
-                    // Set the default purchase and selling prices
-                    $('#single_dpp').val(formatNumber(variation.default_purchase_price));
-                    $('#single_dsp').val(formatNumber(variation.default_sell_price));
-                    
-                    // Set the tax inclusive prices
-                    $('#single_dpp_inc_tax').val(formatNumber(variation.dpp_inc_tax));
-                    $('#single_dsp_inc_tax').val(formatNumber(variation.sell_price_inc_tax));
-                    
-                    // Update the product form part
-                    $('input[name="variations[0][default_purchase_price]"]').val(formatNumber(variation.default_purchase_price));
-                    $('input[name="variations[0][default_sell_price]"]').val(formatNumber(variation.default_sell_price));
-                    $('input[name="variations[0][dpp_inc_tax]"]').val(formatNumber(variation.dpp_inc_tax));
-                    $('input[name="variations[0][sell_price_inc_tax]"]').val(formatNumber(variation.sell_price_inc_tax));
+            function prefillVariationFields() {
+                if (!variation) {
+                    return;
                 }
+                $('#buying_price').val(formatPriceValue(variation.default_purchase_price));
+                $('#selling_price').val(formatPriceValue(variation.default_sell_price));
+
+                $('#single_dpp').val(formatPriceValue(variation.default_purchase_price));
+                $('#single_dpp_inc_tax').val(formatPriceValue(variation.dpp_inc_tax));
+                $('#profit_percent').val(formatPriceValue(variation.profit_percent));
+                $('#single_dsp').val(formatPriceValue(variation.default_sell_price));
+                $('#single_dsp_inc_tax').val(formatPriceValue(variation.sell_price_inc_tax));
             }
 
-            // Handle exempted status change
-            $('#exempted_status').on('change', function() {
-                var status = $(this).val();
-                
-                if (status === 'exempted') {
+            function toggleFieldsBasedOnStatus() {
+                var status = $('#exempted_status').val();
+                var productType = $('select[name="product_type"]').val();
+                var isExempted = (status === 'exempted');
+
+                $('#tax_type').val(isExempted ? 'exclusive' : 'inclusive');
+
+                if (isExempted) {
+                    $('#product_form_part').hide().find('input, select').prop('disabled', true);
                     $('#exempted_price_fields').show();
-                    $('#tax_div').show();
-                    $('#product_form_part').hide();
-                    $('#tax_type').val('exclusive');
-                    
-                    // Get the variation data
-                    var variation = {!! json_encode($product->variations->first()) !!};
-                    
-                    if (variation) {
-                        // Pre-fill exempted price fields
-                        $('input[name="buying_price"]').val(formatNumber(variation.default_purchase_price));
-                        $('input[name="selling_price"]').val(formatNumber(variation.default_sell_price));
+                    $('#buying_price').prop('disabled', false);
+
+                    if (productType === 'raw_material') {
+                        $('#selling_price_div').hide();
+                        $('#selling_price').prop('disabled', true);
+                    } else {
+                        $('#selling_price_div').show();
+                        $('#selling_price').prop('disabled', false);
                     }
                 } else {
                     $('#exempted_price_fields').hide();
-                    $('#tax_div').show();
-                    $('#product_form_part').show();
-                    $('#tax_type').val('inclusive');
-                    
-                    // Pre-fill non-exempted fields
-                    prefillNonExemptedFields();
+                    $('#buying_price, #selling_price').prop('disabled', true);
+                    $('#product_form_part').show().find('input, select').prop('disabled', false);
                 }
-            });
-
-            // Handle tax selection
-            $('#tax').on('change', function() {
-                updatePriceFields();
-            });
-
-            // Handle price changes
-            $('#single_dpp, #single_dsp').on('input', function() {
-                updatePriceFields();
-            });
-
-            // Initialize fields on page load
-            var initialStatus = $('#exempted_status').val();
-            
-            if (initialStatus === 'exempted') {
-                var variation = {!! json_encode($product->variations->first()) !!};
-                
-                if (variation) {
-                    $('input[name="buying_price"]').val(formatNumber(variation.default_purchase_price));
-                    $('input[name="selling_price"]').val(formatNumber(variation.default_sell_price));
-                }
-            } else {
-                prefillNonExemptedFields();
             }
 
-            // Trigger initial state
-            $('#exempted_status').trigger('change');
+            // Initialize values before setting up auto-sync listeners
+            prefillVariationFields();
+
+            // Auto-sync Tax Exempted Status from selected Applicable HSN (product.js handles inc-tax recalculation)
+            $(document).on('change select2:select', '#tax', function() {
+                var val = $(this).val();
+                if (!val) {
+                    updateHsnHint(0);
+                    return;
+                }
+                var rate = parseFloat($(this).find('option:selected').attr('data-rate'));
+                if (isNaN(rate)) {
+                    rate = 0;
+                }
+                updateHsnHint(rate);
+
+                var targetStatus = (rate === 0) ? 'exempted' : 'non_exempted';
+                if ($('#exempted_status').val() !== targetStatus) {
+                    isSyncingTaxFields = true;
+                    $('#exempted_status').val(targetStatus).trigger('change');
+                    if ($('#exempted_status').hasClass('select2-hidden-accessible')) {
+                        $('#exempted_status').trigger('change.select2');
+                    }
+                    isSyncingTaxFields = false;
+                }
+                toggleFieldsBasedOnStatus();
+            });
+
+            // Handle manual Exempted Status change
+            $(document).on('change select2:select', '#exempted_status', function() {
+                if (!isSyncingTaxFields) {
+                    var status = $(this).val();
+                    var taxVal = $('#tax').val();
+                    if (taxVal && status) {
+                        var rate = parseFloat($('#tax').find('option:selected').attr('data-rate'));
+                        if (isNaN(rate)) {
+                            rate = 0;
+                        }
+                        if ((status === 'exempted' && rate > 0) || (status === 'non_exempted' && rate === 0)) {
+                            $('#tax').val('').trigger('change');
+                            if ($('#tax').hasClass('select2-hidden-accessible')) {
+                                $('#tax').trigger('change.select2');
+                            }
+                        }
+                    }
+                }
+                toggleFieldsBasedOnStatus();
+            });
+
+            $('select[name="product_type"]').on('change', function() {
+                toggleFieldsBasedOnStatus();
+            });
+
+            // Initial UI sync without wiping preloaded variation prices
+            var initialRate = parseFloat($('#tax').find(':selected').data('rate'));
+            updateHsnHint(isNaN(initialRate) ? 0 : initialRate);
+            toggleFieldsBasedOnStatus();
+
+            $('#product_add_form').on('submit', function() {
+                $('select[name="tax"]').prop('disabled', false);
+            });
         });
     </script>
-
-
-    {{-- shiv --}}
-
-    <script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 
     <script type="text/javascript">
         $(document).ready(function() {

@@ -79,13 +79,13 @@
                                 <td class="px-4 py-3 text-sm font-semibold text-emerald-700">
                                     Total Paid :
                                     <span class="display_currency" data-currency_symbol="true">
-                                        {{ number_format($invoice_total_paid, 2) }}
+                                        {{ round($invoice_total_paid) }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-sm font-semibold text-amber-700">
                                     Total Kasar:
                                     <span class="display_currency" data-currency_symbol="true">
-                                        {{ number_format($invoice_total_kasar, 2) }}
+                                        {{ round($invoice_total_kasar) }}
                                     </span>
                                 </td>
                                 <td></td>
@@ -135,12 +135,12 @@
                                     </td>
                                     <td class="px-4 py-2 text-sm text-gray-800">
                                         <span class="display_currency" data-currency_symbol="true">
-                                            {{ number_format($payment->amount, 2) }}
+                                            {{ round($payment->amount) }}
                                         </span>
                                     </td>
                                     <td class="px-4 py-2 text-sm text-gray-800">
                                         <span class="display_currency" data-currency_symbol="true">
-                                            {{ number_format($payment->kasar, 2) }}
+                                            {{ round($payment->kasar) }}
                                         </span>
                                     </td>
                                     <td class="px-4 py-2 text-sm text-gray-700">

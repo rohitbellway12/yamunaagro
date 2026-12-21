@@ -372,27 +372,29 @@
 
     {{-- shiv modifications tax hide for exempted and non exempted --}}
     <div class="row">
-        <!-- Exempted / Non-Exempted Dropdown -->
+        <!-- Applicable HSN / Tax Rate Dropdown (Always visible; auto-syncs Tax Exempted Status) -->
+        @php
+            $hsn_options = [];
+            foreach ($taxes as $tax_key => $tax_label) {
+                if ($tax_key === '' || $tax_key === null) {
+                    continue;
+                }
+                $rate_val = isset($tax_attributes[$tax_key]['data-rate']) ? (float) $tax_attributes[$tax_key]['data-rate'] : null;
+                if ($rate_val !== null) {
+                    $rate_text = ($rate_val == 0) ? '0% - Tax Exempted' : (rtrim(rtrim(number_format($rate_val, 2, '.', ''), '0'), '.') . '% GST');
+                    $hsn_options[$tax_key] = $tax_label . ' (' . $rate_text . ')';
+                } else {
+                    $hsn_options[$tax_key] = $tax_label;
+                }
+            }
+        @endphp
         <div class="col-sm-4">
-            <div class="form-group">
-                {!! Form::label('exempted_status', __('Tax Exempted Status') . ':*') !!}
-                {!! Form::select(
-                'exempted_status',
-                ['exempted' => __('Tax Exempted'), 'non_exempted' => __('Tax Non Exempted')],
-                'non_exempted',
-                ['class' => 'form-control select2', 'id' => 'exempted_status', 'required'],
-                ) !!}
-            </div>
-        </div>
-
-        <!-- Applicable Tax Dropdown (Only visible when Non-Exempted is selected) -->
-        <div class="col-sm-4" >
             <div class="form-group">
                 {!! Form::label('tax', __('Applicable HSN') . ':') !!}
                 <div class="input-group">
-                    {!! Form::select('tax', $taxes, !empty($duplicate_product->tax) ? $duplicate_product->tax : null, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2'], $tax_attributes); !!}
+                    {!! Form::select('tax', $hsn_options, !empty($duplicate_product->tax) ? $duplicate_product->tax : null, ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2', 'id' => 'tax'], $tax_attributes); !!}
                     <span class="input-group-btn">
-                        <button class="btn btn-default bg-white btn-flat btn-modal"
+                        <button type="button" class="btn btn-default bg-white btn-flat btn-modal"
                             data-href="{{action([\App\Http\Controllers\TaxRateController::class, 'create'])}}"
                             data-toggle="modal"
                             data-container=".tax_rate_modal">
@@ -400,22 +402,37 @@
                         </button>
                     </span>
                 </div>
+                <small class="help-block" id="hsn_tax_hint" style="margin-bottom:0;"></small>
+            </div>
+        </div>
+        <style>
+            .select2-results__option .hsn-rate-meta,
+            .select2-selection__rendered .hsn-rate-meta {
+                font-size: 11px;
+                color: #8c8c8c;
+                font-weight: 400;
+                margin-left: 3px;
+            }
+            .select2-results__option--highlighted .hsn-rate-meta {
+                color: #e5e7eb;
+            }
+        </style>
+
+        <!-- Exempted / Non-Exempted Dropdown (Auto-selected when HSN is picked) -->
+        <div class="col-sm-4">
+            <div class="form-group">
+                {!! Form::label('exempted_status', __('Tax Exempted Status') . ':*') !!}
+                {!! Form::select(
+                'exempted_status',
+                ['exempted' => __('Tax Exempted'), 'non_exempted' => __('Tax Non Exempted')],
+                !empty($duplicate_product->exempted_status) ? $duplicate_product->exempted_status : null,
+                ['placeholder' => __('messages.please_select'), 'class' => 'form-control select2', 'id' => 'exempted_status', 'required'],
+                ) !!}
             </div>
         </div>
 
-        <!-- Tax Type Hidden Input (replacing dropdown) -->
-        <input type="hidden" name="tax_type" id="tax_type" value="exclusive">
-        <script>
-            $(document).ready(function() {
-                $('#exempted_status').on('change', function() {
-                    if ($(this).val() === 'non_exempted') {
-                        $('#tax_type').val('inclusive'); // Taxable
-                    } else {
-                        $('#tax_type').val('exclusive'); // Not Taxable
-                    }
-                });
-            });
-        </script>
+        <!-- Tax Type Hidden Input -->
+        <input type="hidden" name="tax_type" id="tax_type" value="inclusive">
         <div class="clearfix"></div>
         <div class="container-fluid">
             <div class="row" style="margin-left: 15px;">
@@ -532,59 +549,136 @@
 
 <script>
     $(document).ready(function() {
-        // Initially check the status and show/hide fields accordingly
-        toggleFieldsBasedOnStatus();
+        var isSyncingTaxFields = false;
 
-        // When the exempted_status dropdown changes, show/hide the fields
-        $('#exempted_status').change(function() {
-            toggleFieldsBasedOnStatus();
+        function formatHsnOption(option) {
+            if (!option.id) {
+                return option.text;
+            }
+            var text = option.text || '';
+            var match = text.match(/^(.*?)\s*(\([^)]+\))$/);
+            if (!match) {
+                return text;
+            }
+            var $wrap = $('<span></span>');
+            $wrap.append($('<span></span>').text(match[1]));
+            $wrap.append($('<span class="hsn-rate-meta"></span>').text(match[2]));
+            return $wrap;
+        }
+
+        $('#tax').select2({
+            templateResult: formatHsnOption,
+            templateSelection: formatHsnOption
         });
 
-        // Function to show/hide fields based on Exempted/Non-Exempted
-        function toggleFieldsBasedOnStatus() {
-            if ($('#exempted_status').val() == 'exempted') {
-                // Hide all tax fields and product form part
-                console.log("in exempted");
-                $('.tax-fields').hide();
-                $('#product_form_part').hide();
-
-                // Show only buying price and selling price divs
-                $('.exempted-fields').show();
-
-                // Handle selling price visibility based on product type
-                var productType = $('select[name="product_type"]').val();
-                if (productType === "raw_material") {
-                    $('#selling_price_div').hide();
-                } else {
-                    $('#selling_price_div').show();
-                }
+        function updateHsnHint(rate) {
+            var $hint = $('#hsn_tax_hint');
+            if (!$('#tax').val()) {
+                $hint.removeClass('text-success text-info').text('');
+                return;
+            }
+            if (rate === 0) {
+                $hint.removeClass('text-info').addClass('text-success').text('GST Rate: 0% -> Auto-selected Tax Exempted');
             } else {
-                console.log("in non exempted");
-                // Show tax fields and product form part, hide exempted fields
-                $('.tax-fields').show();
-                $('#product_form_part').show();
-                $('.exempted-fields').hide();
+                $hint.removeClass('text-success').addClass('text-info').text('GST Rate: ' + rate + '% -> Auto-selected Tax Non Exempted (GST auto-applied)');
             }
         }
 
-        // Also handle product type changes
-        $('select[name="product_type"]').change(function() {
-            if ($('#exempted_status').val() == 'exempted') {
-                var productType = $(this).val();
-                if (productType === "raw_material") {
+        // Toggle active/required pricing fields based on Exempted Status & Product Type
+        function toggleFieldsBasedOnStatus() {
+            var status = $('#exempted_status').val();
+            var productType = $('select[name="product_type"]').val();
+            var isExempted = (status === 'exempted');
+
+            $('#tax_type').val(isExempted ? 'exclusive' : 'inclusive');
+
+            if (isExempted) {
+                $('.tax-fields').hide();
+                $('#product_form_part').hide().find('input, select').prop('disabled', true);
+
+                $('.exempted-fields').show();
+                $('#buying_price').prop('disabled', false);
+
+                if (productType === 'raw_material') {
                     $('#selling_price_div').hide();
+                    $('#selling_price').prop('disabled', true);
                 } else {
                     $('#selling_price_div').show();
+                    $('#selling_price').prop('disabled', false);
                 }
+            } else {
+                $('.tax-fields').show();
+                $('#product_form_part').show().find('input, select').prop('disabled', false);
+                $('.exempted-fields').hide();
+                $('#buying_price, #selling_price').prop('disabled', true);
             }
+        }
+
+        function syncExemptedFromHsn($taxEl) {
+            var val = $taxEl.val();
+            if (!val) {
+                updateHsnHint(0);
+                return;
+            }
+
+            var rawRate = $taxEl.find('option:selected').attr('data-rate');
+            var rate = parseFloat(rawRate);
+            if (isNaN(rate)) {
+                rate = 0;
+            }
+            updateHsnHint(rate);
+
+            var targetStatus = (rate === 0) ? 'exempted' : 'non_exempted';
+            if ($('#exempted_status').val() !== targetStatus) {
+                isSyncingTaxFields = true;
+                $('#exempted_status').val(targetStatus).trigger('change');
+                if ($('#exempted_status').hasClass('select2-hidden-accessible')) {
+                    $('#exempted_status').trigger('change.select2');
+                }
+                isSyncingTaxFields = false;
+            }
+            toggleFieldsBasedOnStatus();
+        }
+
+        // Auto-set Exempted Status when Applicable HSN is chosen (works with Select2 & native select)
+        $(document).on('change select2:select', '#tax', function() {
+            syncExemptedFromHsn($(this));
         });
 
-        // Add form submit handler to ensure HSN data is included
-        $('#product_add_form').on('submit', function(e) {
-            if ($('#exempted_status').val() == 'exempted') {
-                // Make sure the HSN dropdown is enabled and its value is included
-                $('select[name="tax"]').prop('disabled', false);
+        // When Tax Exempted Status is changed manually, clear conflicting HSN rate if needed
+        $(document).on('change select2:select', '#exempted_status', function() {
+            if (!isSyncingTaxFields) {
+                var status = $(this).val();
+                var taxVal = $('#tax').val();
+                if (taxVal && status) {
+                    var rate = parseFloat($('#tax').find('option:selected').attr('data-rate'));
+                    if (isNaN(rate)) {
+                        rate = 0;
+                    }
+                    if ((status === 'exempted' && rate > 0) || (status === 'non_exempted' && rate === 0)) {
+                        $('#tax').val('').trigger('change');
+                        if ($('#tax').hasClass('select2-hidden-accessible')) {
+                            $('#tax').trigger('change.select2');
+                        }
+                    }
+                }
             }
+            toggleFieldsBasedOnStatus();
+        });
+
+        $('select[name="product_type"]').on('change', function() {
+            toggleFieldsBasedOnStatus();
+        });
+
+        // Initialize on load (and honor pre-selected duplicate product HSN if any)
+        if ($('#tax').val()) {
+            $('#tax').trigger('change');
+        } else {
+            toggleFieldsBasedOnStatus();
+        }
+
+        $('#product_add_form').on('submit', function() {
+            $('select[name="tax"]').prop('disabled', false);
         });
     });
 </script>

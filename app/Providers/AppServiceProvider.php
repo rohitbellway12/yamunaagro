@@ -138,7 +138,7 @@ class AppServiceProvider extends ServiceProvider
 
         //Blade directive to format number into required format.
         Blade::directive('num_format', function ($expression) {
-            return "number_format($expression, session('business.currency_precision', 2), session('currency')['decimal_separator'], session('currency')['thousand_separator'])";
+            return "number_format(round((float) ($expression), (int) session('business.currency_precision', 0)), (int) session('business.currency_precision', 0), session('currency')['decimal_separator'], session('currency')['thousand_separator'])";
         });
 
         //Blade directive to format price with 4 decimal places (for product/purchase/sale price fields).
@@ -231,7 +231,7 @@ class AppServiceProvider extends ServiceProvider
             if (session("business.currency_symbol_placement") == "before") {
                 $formated_number .= session("currency")["symbol"] . " ";
             } 
-            $formated_number .= number_format((float) '.$number.', session("business.currency_precision", 2) , session("currency")["decimal_separator"], session("currency")["thousand_separator"]);
+            $formated_number .= number_format(round((float) '.$number.', (int) session("business.currency_precision", 0)), (int) session("business.currency_precision", 0), session("currency")["decimal_separator"], session("currency")["thousand_separator"]);
 
             if (session("business.currency_symbol_placement") == "after") {
                 $formated_number .= " " . session("currency")["symbol"];

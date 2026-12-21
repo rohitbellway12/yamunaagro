@@ -256,39 +256,39 @@
         <div class="bl-kpi-grid">
             <div class="bl-kpi-card is-slate">
                 <div class="bl-kpi-label">Opening Balance</div>
-                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['opening_balance'], 2) }}</div>
+                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['opening_balance'], 0) }}</div>
                 <div class="bl-kpi-sub">{{ $financial_year === 'all' ? 'All years combined' : 'Carried forward from prior FY' }}</div>
             </div>
             <div class="bl-kpi-card is-green">
                 <div class="bl-kpi-label">Gross Commission</div>
-                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['period_gross_commission'], 2) }}</div>
+                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['period_gross_commission'], 0) }}</div>
                 <div class="bl-kpi-sub">
                     {{ number_format($ledgerSummary['period_received_qty'], 2) }} kg ({{ number_format($ledgerSummary['period_received_qty'] / 1000, 2) }} Ton)
                 </div>
             </div>
             <div class="bl-kpi-card is-amber">
                 <div class="bl-kpi-label">TDS @ 5% (&gt; ₹15k/FY)</div>
-                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['period_tds'], 2) }}</div>
+                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['period_tds'], 0) }}</div>
                 <div class="bl-kpi-sub">
                     @if($financial_year !== 'all')
                         @if($ledgerSummary['period_gross_commission'] > \App\Utils\BrokerUtil::TDS_THRESHOLD)
                             <span class="text-warning"><strong>Limit ₹15,000 crossed</strong></span>
                         @else
-                            ₹{{ number_format(max(0, \App\Utils\BrokerUtil::TDS_THRESHOLD - $ledgerSummary['period_gross_commission']), 2) }} left before 5% TDS
+                            ₹{{ number_format(max(0, \App\Utils\BrokerUtil::TDS_THRESHOLD - $ledgerSummary['period_gross_commission']), 0) }} left before 5% TDS
                         @endif
                     @else
-                        Net Comm: ₹{{ number_format($ledgerSummary['period_net_commission'], 2) }}
+                        Net Comm: ₹{{ number_format($ledgerSummary['period_net_commission'], 0) }}
                     @endif
                 </div>
             </div>
             <div class="bl-kpi-card is-red">
                 <div class="bl-kpi-label">Paid (Period)</div>
-                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['period_paid'], 2) }}</div>
-                <div class="bl-kpi-sub">Net Comm: ₹{{ number_format($ledgerSummary['period_net_commission'], 2) }}</div>
+                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['period_paid'], 0) }}</div>
+                <div class="bl-kpi-sub">Net Comm: ₹{{ number_format($ledgerSummary['period_net_commission'], 0) }}</div>
             </div>
             <div class="bl-kpi-card is-indigo">
                 <div class="bl-kpi-label">Closing Balance</div>
-                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['closing_balance'], 2) }}</div>
+                <div class="bl-kpi-value">₹{{ number_format($ledgerSummary['closing_balance'], 0) }}</div>
                 <div class="bl-kpi-sub">Net payable after TDS</div>
             </div>
         </div>
@@ -322,7 +322,7 @@
                                 <td class="text-right">--</td>
                                 <td class="text-right">--</td>
                                 <td class="text-right">--</td>
-                                <td class="text-right"><strong>₹{{ number_format($ledgerSummary['opening_balance'], 2) }}</strong></td>
+                                <td class="text-right"><strong>₹{{ number_format($ledgerSummary['opening_balance'], 0) }}</strong></td>
                             </tr>
                         @endif
 
@@ -340,23 +340,23 @@
                                     @endif
                                 </td>
                                 <td class="text-right ledger-credit">
-                                    {{ $item->type == 'credit' ? '₹' . number_format($item->amount, 2) : '' }}
+                                    {{ $item->type == 'credit' ? '₹' . number_format($item->amount, 0) : '' }}
                                 </td>
                                 <td class="text-right ledger-tds">
                                     @if($item->type == 'credit' && $item->tds_amount > 0)
-                                        ₹{{ number_format($item->tds_amount, 2) }}
+                                        ₹{{ number_format($item->tds_amount, 0) }}
                                         @if(!empty($item->is_tds_catchup))
                                             <div><small class="text-muted">5% (&gt; ₹15k FY)</small></div>
                                         @endif
                                     @elseif($item->type == 'credit')
-                                        <span class="text-muted" style="font-weight:400;">₹0.00</span>
+                                        <span class="text-muted" style="font-weight:400;">₹0</span>
                                     @endif
                                 </td>
                                 <td class="text-right ledger-debit">
-                                    {{ $item->type == 'debit' ? '₹' . number_format($item->amount, 2) : '' }}
+                                    {{ $item->type == 'debit' ? '₹' . number_format($item->amount, 0) : '' }}
                                 </td>
                                 <td class="text-right">
-                                    <strong>₹{{ number_format($item->balance, 2) }}</strong>
+                                    <strong>₹{{ number_format($item->balance, 0) }}</strong>
                                 </td>
                             </tr>
                         @empty
@@ -378,16 +378,16 @@
                                 <div><small class="text-muted" style="font-weight:400;">({{ number_format($ledgerSummary['period_received_qty'] / 1000, 2) }} Ton)</small></div>
                             </th>
                             <th class="text-right ledger-credit">
-                                {{ $ledgerSummary['period_gross_commission'] > 0 ? '₹' . number_format($ledgerSummary['period_gross_commission'], 2) : '--' }}
+                                {{ $ledgerSummary['period_gross_commission'] > 0 ? '₹' . number_format($ledgerSummary['period_gross_commission'], 0) : '--' }}
                             </th>
                             <th class="text-right ledger-tds">
-                                {{ $ledgerSummary['period_tds'] > 0 ? '₹' . number_format($ledgerSummary['period_tds'], 2) : '₹0.00' }}
+                                {{ $ledgerSummary['period_tds'] > 0 ? '₹' . number_format($ledgerSummary['period_tds'], 0) : '₹0' }}
                             </th>
                             <th class="text-right ledger-debit">
-                                {{ $ledgerSummary['period_paid'] > 0 ? '₹' . number_format($ledgerSummary['period_paid'], 2) : '--' }}
+                                {{ $ledgerSummary['period_paid'] > 0 ? '₹' . number_format($ledgerSummary['period_paid'], 0) : '--' }}
                             </th>
                             <th class="text-right" style="color:#4338ca; font-size:14px;">
-                                ₹{{ number_format($ledgerSummary['closing_balance'], 2) }}
+                                ₹{{ number_format($ledgerSummary['closing_balance'], 0) }}
                             </th>
                         </tr>
                     </tfoot>

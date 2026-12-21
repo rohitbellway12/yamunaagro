@@ -153,22 +153,22 @@
         <div class="bph-kpi-grid">
             <div class="bph-kpi-card is-blue">
                 <div class="bph-kpi-label"><i class="fa fa-calculator"></i> Gross Commission</div>
-                <div class="bph-kpi-value">₹{{ number_format($overall['total_gross_commission'], 2) }}</div>
+                <div class="bph-kpi-value">₹{{ number_format($overall['total_gross_commission'], 0) }}</div>
                 <div class="bph-kpi-sub">All Final GRNs combined</div>
             </div>
             <div class="bph-kpi-card is-amber">
                 <div class="bph-kpi-label"><i class="fa fa-percent"></i> TDS (5% &gt; ₹15k/FY)</div>
-                <div class="bph-kpi-value">₹{{ number_format($overall['total_tds'], 2) }}</div>
-                <div class="bph-kpi-sub">Net Payable: <strong>₹{{ number_format($overall['total_net_commission'], 2) }}</strong></div>
+                <div class="bph-kpi-value">₹{{ number_format($overall['total_tds'], 0) }}</div>
+                <div class="bph-kpi-sub">Net Payable: <strong>₹{{ number_format($overall['total_net_commission'], 0) }}</strong></div>
             </div>
             <div class="bph-kpi-card is-green">
                 <div class="bph-kpi-label"><i class="fa fa-check-circle"></i> Total Paid</div>
-                <div class="bph-kpi-value">₹{{ number_format($overall['total_paid'], 2) }}</div>
+                <div class="bph-kpi-value">₹{{ number_format($overall['total_paid'], 0) }}</div>
                 <div class="bph-kpi-sub">{{ $payments->count() }} payment record(s)</div>
             </div>
             <div class="bph-kpi-card is-red">
                 <div class="bph-kpi-label"><i class="fa fa-exclamation-circle"></i> Remaining Due</div>
-                <div class="bph-kpi-value">₹{{ number_format(max(0, $overall['remaining_due']), 2) }}</div>
+                <div class="bph-kpi-value">₹{{ number_format(max(0, $overall['remaining_due']), 0) }}</div>
                 <div class="bph-kpi-sub">After TDS balance due</div>
             </div>
         </div>
@@ -203,7 +203,7 @@
                                     @if($payment->transactions->isNotEmpty())
                                         <div class="bph-po-badges">
                                             @foreach($payment->transactions as $linkedTx)
-                                                <span class="label label-primary" title="Allocated: ₹{{ number_format((float) ($linkedTx->pivot->allocated_amount ?? 0), 2) }}">
+                                                <span class="label label-primary" title="Allocated: ₹{{ number_format((float) ($linkedTx->pivot->allocated_amount ?? 0), 0) }}">
                                                     {{ $linkedTx->ref_no }}
                                                 </span>
                                             @endforeach
@@ -215,7 +215,7 @@
                                     @endif
                                 </td>
                                 <td class="text-right">
-                                    <strong class="text-success">₹{{ number_format($payment->amount, 2) }}</strong>
+                                    <strong class="text-success">₹{{ number_format($payment->amount, 0) }}</strong>
                                 </td>
                                 <td>
                                     @php
@@ -241,7 +241,7 @@
                     <tfoot>
                         <tr>
                             <th colspan="{{ empty($broker) ? 3 : 2 }}" class="text-right">Total Paid:</th>
-                            <th class="text-right text-success">₹{{ number_format($payments->sum('amount'), 2) }}</th>
+                            <th class="text-right text-success">₹{{ number_format($payments->sum('amount'), 0) }}</th>
                             <th colspan="3"></th>
                         </tr>
                     </tfoot>
