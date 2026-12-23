@@ -10,52 +10,35 @@
   @endphp
 @endif
 
-<div class="table-responsive">
-    <table class="table table-bordered add-product-price-table table-condensed {{$class}}">
-        <tr>
-          <th>@lang('product.default_purchase_price')</th>
-          <th>@lang('product.profit_percent') @show_tooltip(__('tooltip.profit_percent'))</th>
-          <th>@lang('product.default_selling_price')</th>
-          @if(empty($quick_add))
-            {{-- <th>@lang('lang_v1.product_image')</th> --}}
-          @endif
-        </tr>
-        <tr>
-          <td>
-            <div class="col-sm-6">
-              {!! Form::label('single_dpp', trans('product.exc_of_tax') . ':*') !!}
+<div class="row {{ $class }}">
+    <div class="col-sm-3">
+        <div class="form-group">
+            {!! Form::label('single_dpp', __('Buying Price (Without GST)') . ':*') !!}
+            {!! Form::text('single_dpp', $default, ['class' => 'form-control input_number input_price', 'placeholder' => 'Enter without GST price', 'id' => 'single_dpp', 'required']); !!}
+        </div>
+    </div>
 
-              {!! Form::text('single_dpp', $default, ['class' => 'form-control input-sm dpp input_number input_price', 'placeholder' => __('product.exc_of_tax'), 'required']); !!}
-            </div>
+    <div class="col-sm-3">
+        <div class="form-group">
+            {!! Form::label('single_dpp_inc_tax', __('Buying Price (With GST)')) !!}
+            {!! Form::text('single_dpp_inc_tax', $default, ['class' => 'form-control input_number input_price', 'placeholder' => 'Auto calculated', 'id' => 'single_dpp_inc_tax', 'readonly', 'style' => 'background-color: #f3f4f6; cursor: not-allowed;']); !!}
+            <small class="help-block text-muted" id="dpp_gst_preview" style="margin-bottom:0;"></small>
+        </div>
+    </div>
 
-            <div class="col-sm-6">
-              {!! Form::label('single_dpp_inc_tax', trans('product.inc_of_tax') . ':*') !!}
-            
-              {!! Form::text('single_dpp_inc_tax', $default, ['class' => 'form-control input-sm dpp_inc_tax input_number input_price', 'placeholder' => __('product.inc_of_tax'), 'required']); !!}
-            </div>
-          </td>
+    <div class="col-sm-3 non-exempted-sell-col">
+        <div class="form-group">
+            {!! Form::label('single_dsp', __('Selling Price (Without GST)') . ':*') !!}
+            {!! Form::text('single_dsp', $default, ['class' => 'form-control input_number input_price', 'placeholder' => 'Enter without GST price', 'id' => 'single_dsp', 'required']); !!}
+        </div>
+    </div>
 
-          <td>
-            <br/>
-            {!! Form::text('profit_percent', @num_format($profit_percent), ['class' => 'form-control input-sm input_number', 'id' => 'profit_percent', 'required']); !!}
-          </td>
-
-          <td>
-            <label><span class="dsp_label">@lang('product.exc_of_tax')</span></label>
-            {!! Form::text('single_dsp', $default, ['class' => 'form-control input-sm dsp input_number input_price', 'placeholder' => __('product.exc_of_tax'), 'id' => 'single_dsp', 'required']); !!}
-
-            {!! Form::text('single_dsp_inc_tax', $default, ['class' => 'form-control input-sm hide input_number input_price', 'placeholder' => __('product.inc_of_tax'), 'id' => 'single_dsp_inc_tax', 'required']); !!}
-          </td>
-          {{-- @if(empty($quick_add))
-          <td>
-              <div class="form-group">
-                {!! Form::label('variation_images', __('lang_v1.product_image') . ':') !!}
-                {!! Form::file('variation_images[]', ['class' => 'variation_images', 
-                    'accept' => 'image/*', 'multiple']); !!}
-                <small><p class="help-block">@lang('purchase.max_file_size', ['size' => (config('constants.document_size_limit') / 1000000)]) <br> @lang('lang_v1.aspect_ratio_should_be_1_1')</p></small>
-              </div>
-          </td>
-          @endif --}}
-        </tr>
-    </table>
+    <div class="col-sm-3 non-exempted-sell-col">
+        <div class="form-group">
+            {!! Form::label('single_dsp_inc_tax', __('Selling Price (With GST)')) !!}
+            {!! Form::text('single_dsp_inc_tax', $default, ['class' => 'form-control input_number input_price', 'placeholder' => 'Auto calculated', 'id' => 'single_dsp_inc_tax', 'readonly', 'style' => 'background-color: #f3f4f6; cursor: not-allowed;']); !!}
+            <small class="help-block text-muted" id="dsp_gst_preview" style="margin-bottom:0;"></small>
+            <input type="hidden" name="profit_percent" id="profit_percent" value="0">
+        </div>
+    </div>
 </div>

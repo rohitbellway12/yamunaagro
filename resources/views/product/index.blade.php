@@ -158,35 +158,51 @@
 
                         <div class="tab-content">
                             <div class="tab-pane active " id="product_list_tab">
-                                @if ($is_admin)
-
-                                    <a class="tw-dw-btn tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-font-bold tw-text-white tw-border-none tw-rounded-full pull-right tw-m-2"
-                                        href="{{ action([\App\Http\Controllers\ProductController::class, 'downloadExcel']) }}">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"
-                                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                            stroke-linecap="round" stroke-linejoin="round"
-                                            class="icon icon-tabler icons-tabler-outline icon-tabler-download">
-                                            <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-                                            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" />
-                                            <path d="M7 11l5 5l5 -5" />
-                                            <path d="M12 4l0 12" />
-                                        </svg> @lang('lang_v1.download_excel')
-                                    </a>
-                                @endif
-                                @can('product.create')
-
-                                    <a class="tw-dw-btn tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-font-bold tw-text-white tw-border-none tw-rounded-full pull-right tw-m-2"
-                                        href="{{ action([\App\Http\Controllers\ProductController::class, 'create']) }}">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
-                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-plus">
-                                            <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-                                            <path d="M12 5l0 14" />
-                                            <path d="M5 12l14 0" />
-                                        </svg> @lang('messages.add')
-                                    </a>
-                                    <br><br>
-                                @endcan
+                                <style>
+                                    #product_table { width: 100% !important; }
+                                    #product_table thead th {
+                                        background-color: #f8fafc;
+                                        color: #1e293b;
+                                        font-weight: 600;
+                                        white-space: nowrap;
+                                        vertical-align: middle;
+                                        border-bottom: 2px solid #e2e8f0;
+                                    }
+                                    #product_table tbody td {
+                                        vertical-align: middle;
+                                    }
+                                    #product_table tbody tr:hover {
+                                        background-color: #f1f5f9;
+                                    }
+                                </style>
+                                <div class="tw-flex tw-flex-wrap tw-justify-end tw-items-center tw-gap-2 tw-mb-3">
+                                    @can('product.create')
+                                        <a class="tw-dw-btn tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-font-bold tw-text-white tw-border-none tw-rounded-full"
+                                            href="{{ action([\App\Http\Controllers\ProductController::class, 'create']) }}">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
+                                                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                                stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-plus">
+                                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                                <path d="M12 5l0 14" />
+                                                <path d="M5 12l14 0" />
+                                            </svg> @lang('messages.add')
+                                        </a>
+                                    @endcan
+                                    @if ($is_admin)
+                                        <a class="tw-dw-btn tw-bg-gradient-to-r tw-from-indigo-600 tw-to-blue-500 tw-font-bold tw-text-white tw-border-none tw-rounded-full"
+                                            href="{{ action([\App\Http\Controllers\ProductController::class, 'downloadExcel']) }}">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
+                                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                                stroke-linecap="round" stroke-linejoin="round"
+                                                class="icon icon-tabler icons-tabler-outline icon-tabler-download">
+                                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" />
+                                                <path d="M7 11l5 5l5 -5" />
+                                                <path d="M12 4l0 12" />
+                                            </svg> @lang('lang_v1.download_excel')
+                                        </a>
+                                    @endif
+                                </div>
                                 @include('product.partials.product_list')
                             </div>
                             @can('stock_report.view')
@@ -231,9 +247,7 @@
                 processing: true,
                 serverSide: true,
                 fixedHeader:false,
-                aaSorting: [
-                    [3, 'asc']
-                ],
+                aaSorting: [],
                 scrollY: "75vh",
                 scrollX: true,
                 scrollCollapse: true,

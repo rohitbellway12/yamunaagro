@@ -910,6 +910,7 @@ class SellPosController extends Controller
             })
             ->leftjoin('units', 'units.id', '=', 'p.unit_id')
             ->leftjoin('units as u', 'p.secondary_unit_id', '=', 'u.id')
+            ->leftjoin('tax_rates as tr', 'p.tax', '=', 'tr.id')
             ->where('transaction_sell_lines.transaction_id', $id)
             ->with(['warranties'])
             ->select(
@@ -929,10 +930,10 @@ class SellPosController extends Controller
                 'units.allow_decimal as unit_allow_decimal',
                 'u.short_name as second_unit',
                 'transaction_sell_lines.secondary_unit_quantity',
-                'transaction_sell_lines.tax_id as tax_id',
-                'transaction_sell_lines.item_tax as item_tax',
-                'transaction_sell_lines.unit_price as default_sell_price',
-                'transaction_sell_lines.unit_price_before_discount as unit_price_before_discount',
+                DB::raw("IF(p.exempted_status = 'exempted', NULL, COALESCE(transaction_sell_lines.tax_id, p.tax)) as tax_id"),
+                DB::raw("IF(p.exempted_status = 'exempted', 0, COALESCE(NULLIF(transaction_sell_lines.item_tax, 0), ROUND(transaction_sell_lines.unit_price_inc_tax - (transaction_sell_lines.unit_price_inc_tax / (1 + COALESCE(tr.amount, 0) / 100)), 4))) as item_tax"),
+                DB::raw("IF(p.exempted_status != 'exempted' AND COALESCE(tr.amount, 0) > 0 AND ABS(transaction_sell_lines.unit_price - transaction_sell_lines.unit_price_inc_tax) < 0.0001, ROUND(transaction_sell_lines.unit_price_inc_tax / (1 + tr.amount / 100), 4), transaction_sell_lines.unit_price) as default_sell_price"),
+                DB::raw("IF(p.exempted_status != 'exempted' AND COALESCE(tr.amount, 0) > 0 AND ABS(transaction_sell_lines.unit_price_before_discount - transaction_sell_lines.unit_price_inc_tax) < 0.0001, ROUND(transaction_sell_lines.unit_price_inc_tax / (1 + tr.amount / 100), 4), transaction_sell_lines.unit_price_before_discount) as unit_price_before_discount"),
                 'transaction_sell_lines.unit_price_inc_tax as sell_price_inc_tax',
                 'transaction_sell_lines.id as transaction_sell_lines_id',
                 'transaction_sell_lines.id',

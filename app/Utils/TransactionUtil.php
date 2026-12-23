@@ -1041,6 +1041,8 @@ class TransactionUtil extends Util
         $transaction_type = $transaction->type;
 
         $output = [
+            'transaction_id' => $transaction->id,
+            'is_exempted_transaction' => ($exempted_status_1 === 'exempted'),
             'header_text' => isset($il->header_text) ? $il->header_text : '',
             'business_name' => ($il->show_business_name == 1) ? $business_details->name : '',
             'location_name' => ($il->show_location_name == 1) ? $location_details->name : '',
@@ -1608,7 +1610,7 @@ class TransactionUtil extends Util
         $output['packing_charge_label'] = trans('lang_v1.packing_charge');
         $output['packing_charge'] = ($transaction->packing_charge != 0) ? $this->num_round_f($transaction->packing_charge, $show_currency, $business_details) : 0;
 
-        // Total
+        // Total (line prices already include GST; do not double-add $transaction->tax_amount)
         $delivery_term = strtolower(trim($transaction->delivery_term ?? ''));
         $shipping_charges = (float) ($transaction->shipping_charges ?? 0);
 
@@ -1628,19 +1630,26 @@ class TransactionUtil extends Util
             }
         }
 
-        $calc_total = $subtotal_val - $discount_val;
+        $calc_total = $subtotal_val - $discount_val + (float) ($transaction->packing_charge ?? 0);
 
         // Add shipping/freight charges to total ONLY if delivery_term is ex_factory
         if ($delivery_term == 'ex_factory') {
             $calc_total += $shipping_charges;
         }
 
-        // Add Order Tax if applicable
-        if ($exempted_status_1 != 'exempted' && !empty($transaction->tax_amount) && (float)$transaction->tax_amount != $shipping_charges) {
-            $calc_total += (float)$transaction->tax_amount;
-        }
-
         $final_total = $calc_total;
+
+        // Reconcile Subtotal (Taxable Value before GST) so Subtotal + GST == Total cleanly for taxable invoices
+        $actual_tax_val = ($exempted_status_1 == 'exempted') ? 0.0 : (float) ($actual_tax ?? 0);
+        $rounded_tax_val = round($actual_tax_val);
+        $output['is_exempted_transaction'] = ($exempted_status_1 === 'exempted' || $rounded_tax_val <= 0);
+
+        if ($rounded_tax_val > 0) {
+            $taxable_subtotal = max(0, round($subtotal_val) - $rounded_tax_val);
+            $output['subtotal'] = ($taxable_subtotal != 0) ? $this->num_round_f($taxable_subtotal, $show_currency, $business_details) : 0;
+            $output['subtotal_unformatted'] = $taxable_subtotal;
+            $output['taxed_subtotal'] = $output['subtotal'];
+        }
 
         if ($transaction_type == 'sell_return') {
             $output['total_label'] = $invoice_layout->cn_amount_label . ':';

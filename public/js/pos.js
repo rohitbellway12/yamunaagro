@@ -299,22 +299,19 @@ $(document).ready(function() {
 
     //Update line total and check for quantity not greater than max quantity
     $('table#pos_table tbody').on('change', 'input.pos_quantity', function() {
-        var unit_price = __read_number($(this));
         var tr = $(this).parents('tr');
-
-        //calculate discounted unit price
-        var discounted_unit_price = calculate_discounted_unit_price(tr);
-
-        var tax_rate = tr
-            .find('select.tax_id')
-            .find(':selected')
-            .data('rate');
         var quantity = __read_number(tr.find('input.pos_quantity'));
 
-        var unit_price_inc_tax = __add_percent(discounted_unit_price, tax_rate);
-        var line_total = quantity * unit_price_inc_tax;
+        var unit_price_inc_tax;
+        if (tr.find('input.pos_unit_price_inc_tax').length) {
+            unit_price_inc_tax = __read_number(tr.find('input.pos_unit_price_inc_tax'));
+        } else {
+            var discounted_unit_price = calculate_discounted_unit_price(tr);
+            var tax_rate = tr.find('select.tax_id').find(':selected').data('rate');
+            unit_price_inc_tax = __add_percent(discounted_unit_price, tax_rate);
+        }
 
-        __write_number(tr.find('input.pos_unit_price_inc_tax'), unit_price_inc_tax);
+        var line_total = quantity * unit_price_inc_tax;
         __write_number(tr.find('input.pos_line_total'), line_total, false);
         tr.find('span.pos_line_total_text').text(__currency_trans_from_en(line_total, true));
 
@@ -326,6 +323,7 @@ $(document).ready(function() {
             $(this).val(quantity);
         });
 
+        pos_each_row(tr, tr.find('input.pos_unit_price_inc_tax').length > 0);
         pos_total_row();
 
         adjustComboQty(tr);
@@ -371,7 +369,7 @@ $(document).ready(function() {
         var discounted_unit_price = __get_principle(unit_price_inc_tax, tax_rate);
         var unit_price = get_unit_price_from_discounted_unit_price(tr, discounted_unit_price);
         __write_number(tr.find('input.pos_unit_price'), unit_price);
-        pos_each_row(tr);
+        pos_each_row(tr, true);
     });
 
     //If change in unit price including tax, update unit price
@@ -399,7 +397,7 @@ $(document).ready(function() {
         __write_number(tr.find('input.pos_line_total'), line_total, false);
         tr.find('span.pos_line_total_text').text(__currency_trans_from_en(line_total, true));
 
-        pos_each_row(tr);
+        pos_each_row(tr, true);
         pos_total_row();
     });
 
@@ -1676,29 +1674,34 @@ function pos_product_row(variation_id = null, purchase_line_id = null, weighing_
 }
 
 //Update values for each row
-function pos_each_row(row_obj) {
-    var unit_price = __get_unit_price_before_tax(row_obj);
-
-    var discounted_unit_price = calculate_discounted_unit_price(row_obj);
+function pos_each_row(row_obj, preserve_inc_tax = false) {
     var tax_rate = row_obj
         .find('select.tax_id')
         .find(':selected')
         .data('rate');
     tax_rate = typeof tax_rate !== 'undefined' && tax_rate !== '' ? parseFloat(tax_rate) : 0;
 
-    var unit_price_inc_tax =
-        discounted_unit_price + __calculate_amount('percentage', tax_rate, discounted_unit_price);
-    __write_number(row_obj.find('input.pos_unit_price_inc_tax'), unit_price_inc_tax);
+    var discounted_unit_price;
+    var unit_price_inc_tax;
 
-    var discount = __read_number(row_obj.find('input.row_discount_amount'));
+    if (preserve_inc_tax && row_obj.find('input.pos_unit_price_inc_tax').length) {
+        // Keep the user-entered inclusive rate exact instead of overwriting via rounded exc-tax reverse math
+        unit_price_inc_tax = __read_number(row_obj.find('input.pos_unit_price_inc_tax'));
+        discounted_unit_price = __get_principle(unit_price_inc_tax, tax_rate);
+    } else {
+        var unit_price = __get_unit_price_before_tax(row_obj);
+        discounted_unit_price = calculate_discounted_unit_price(row_obj);
+        unit_price_inc_tax =
+            discounted_unit_price + __calculate_amount('percentage', tax_rate, discounted_unit_price);
+        __write_number(row_obj.find('input.pos_unit_price_inc_tax'), unit_price_inc_tax);
 
-    if (discount > 0) {
-        var qty = __read_number(row_obj.find('input.pos_quantity'));
-        var line_total = qty * unit_price_inc_tax;
-        __write_number(row_obj.find('input.pos_line_total'), line_total);
+        var discount = __read_number(row_obj.find('input.row_discount_amount'));
+        if (discount > 0) {
+            var qty = __read_number(row_obj.find('input.pos_quantity'));
+            var line_total = qty * unit_price_inc_tax;
+            __write_number(row_obj.find('input.pos_line_total'), line_total);
+        }
     }
-
-    //var unit_price_inc_tax = __read_number(row_obj.find('input.pos_unit_price_inc_tax'));
 
     __write_number(row_obj.find('input.item_tax'), unit_price_inc_tax - discounted_unit_price);
 }

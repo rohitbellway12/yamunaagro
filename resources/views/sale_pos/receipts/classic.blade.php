@@ -115,10 +115,14 @@
 			<span class="pull-left text-left word-wrap">
 				@if(!empty($receipt_details->invoice_no_prefix))
 					@php
-						$trx = \App\Transaction::where('invoice_no', $receipt_details->invoice_no ?? '')->first();
-						$has_tax = $trx && !empty($trx->tax_type) && strtolower($trx->tax_type ?? '') !== 'none';
+						$trx = !empty($receipt_details->transaction_id)
+							? \App\Transaction::find($receipt_details->transaction_id)
+							: \App\Transaction::where('invoice_no', $receipt_details->invoice_no ?? '')->first();
+						$is_exempted_doc = isset($receipt_details->is_exempted_transaction)
+							? (bool) $receipt_details->is_exempted_transaction
+							: (($receipt_details->exempted_status ?? '') === 'exempted');
 					@endphp
-					@if($has_tax)
+					@if($is_exempted_doc)
 						<b>Delivery Challan No.</b>
 					@else
 						<b>Invoice No.</b>
@@ -365,8 +369,10 @@
 								<img src="{{$line['image']}}" alt="Image" width="50" style="float: left; margin-right: 8px;">
 							@endif
                             {{$line['name']}} {{$line['product_variation']}} {{$line['variation']}}
-							<br>
-							<strong>{{$receipt_details->exempted_status}}</strong>
+							{{-- @if(!empty($receipt_details->exempted_status))
+								<br>
+								<strong>{{ $receipt_details->exempted_status === 'exempted' ? 'Tax Exempted' : 'Taxable' }}</strong>
+							@endif --}}
 							{{-- commented hsn and sku --}}
                             {{-- @if(!empty($line['sub_sku'])), {{$line['sub_sku']}} @endif --}}
 							

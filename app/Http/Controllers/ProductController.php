@@ -92,6 +92,46 @@ class ProductController extends Controller
     }
 
     /**
+     * Resolve non-exempted single variation prices cleanly from either exc-tax or inc-tax inputs.
+     */
+    private function resolveNonExemptedVariationPrices(array $input, float $taxRate): array
+    {
+        $hasDpp = isset($input['single_dpp']) && $input['single_dpp'] !== '' && $input['single_dpp'] !== null;
+        $hasDppInc = isset($input['single_dpp_inc_tax']) && $input['single_dpp_inc_tax'] !== '' && $input['single_dpp_inc_tax'] !== null;
+        $dpp = $hasDpp ? (float) $this->productUtil->num_uf($input['single_dpp']) : 0.0;
+        $dppInc = $hasDppInc ? (float) $this->productUtil->num_uf($input['single_dpp_inc_tax']) : 0.0;
+
+        if ($dpp <= 0 && $dppInc > 0) {
+            $dpp = $taxRate > 0 ? ($dppInc / (1 + ($taxRate / 100))) : $dppInc;
+        } elseif (! $hasDppInc) {
+            $dppInc = $dpp + ($dpp * ($taxRate / 100));
+        }
+
+        $hasDsp = isset($input['single_dsp']) && $input['single_dsp'] !== '' && $input['single_dsp'] !== null;
+        $hasDspInc = isset($input['single_dsp_inc_tax']) && $input['single_dsp_inc_tax'] !== '' && $input['single_dsp_inc_tax'] !== null;
+        $dsp = $hasDsp ? (float) $this->productUtil->num_uf($input['single_dsp']) : 0.0;
+        $dspInc = $hasDspInc ? (float) $this->productUtil->num_uf($input['single_dsp_inc_tax']) : 0.0;
+
+        if ($dsp <= 0 && $dspInc > 0) {
+            $dsp = $taxRate > 0 ? ($dspInc / (1 + ($taxRate / 100))) : $dspInc;
+        } elseif (! $hasDspInc) {
+            $dspInc = $dsp + ($dsp * ($taxRate / 100));
+        }
+
+        $profitPercent = (isset($input['profit_percent']) && $input['profit_percent'] !== '' && $input['profit_percent'] !== null)
+            ? (float) $this->productUtil->num_uf($input['profit_percent'])
+            : 0.0;
+
+        return [
+            'dpp' => $dpp,
+            'dpp_inc_tax' => $dppInc,
+            'dsp' => $dsp,
+            'dsp_inc_tax' => $dspInc,
+            'profit_percent' => $profitPercent,
+        ];
+    }
+
+    /**
      * Display a listing of the resource.
      *
      * @return \Illuminate\Http\Response
@@ -154,6 +194,9 @@ class ProductController extends Controller
                 'units.actual_name as unit',
                 'brands.name as brand',
                 'tax_rates.name as tax',
+                'tax_rates.amount as tax_rate_amount',
+                'products.exempted_status',
+                'products.product_type as biz_product_type',
                 'products.sku',
                 'products.image',
                 'products.enable_stock',
@@ -224,6 +267,10 @@ class ProductController extends Controller
 
             if (! empty(request()->get('repair_model_id'))) {
                 $products->where('products.repair_model_id', request()->get('repair_model_id'));
+            }
+
+            if (empty(request()->get('order'))) {
+                $products->orderBy('products.id', 'desc');
             }
 
             return Datatables::of($products)
@@ -305,9 +352,27 @@ class ProductController extends Controller
                     return $product;
                 })
                 ->editColumn('image', function ($row) {
-                    return '<div style="display: flex;"><img src="'.$row->image_url.'" alt="Product image" class="product-thumbnail-small"></div>';
+                    return '<div style="display: flex; justify-content: center;"><img src="'.$row->image_url.'" alt="Product image" class="product-thumbnail-small" style="width: 38px; height: 38px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb;"></div>';
                 })
-                ->editColumn('type', '@lang("lang_v1." . $type)')
+                ->editColumn('type', function ($row) {
+                    if ($row->biz_product_type === 'raw_material') {
+                        return '<span class="label label-warning">Raw Material</span>';
+                    }
+
+                    return '<span class="label label-primary">Normal (' . e(__('lang_v1.' . $row->type)) . ')</span>';
+                })
+                ->editColumn('tax', function ($row) {
+                    if (empty($row->tax)) {
+                        return '<span class="text-muted">--</span>';
+                    }
+                    $rate = (float) ($row->tax_rate_amount ?? 0);
+                    if ($row->exempted_status === 'exempted' || $rate == 0.0) {
+                        return '<span class="label bg-green">' . e($row->tax) . ' (0% Exempt)</span>';
+                    }
+                    $rateStr = rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.');
+
+                    return '<span class="label bg-aqua">' . e($row->tax) . ' (' . $rateStr . '% GST)</span>';
+                })
                 ->addColumn('mass_delete', function ($row) {
                     return  '<input type="checkbox" class="row-select" value="'.$row->id.'">';
                 })
@@ -342,7 +407,7 @@ class ProductController extends Controller
                             return '';
                         }
                     }, ])
-                ->rawColumns(['action', 'image', 'mass_delete', 'product', 'selling_price', 'purchase_price', 'category', 'current_stock'])
+                ->rawColumns(['action', 'image', 'mass_delete', 'product', 'selling_price', 'purchase_price', 'category', 'current_stock', 'tax', 'type'])
                 ->make(true);
         }
 
@@ -847,24 +912,20 @@ class ProductController extends Controller
                         $selling_price  // No tax adjustment, same as selling price
                     );
                 } else {
-                    // Default behavior for non-exempted products (with HSN tax fallback if inc-tax left empty)
-                    $single_dpp = $this->productUtil->num_uf($request->input('single_dpp', 0));
-                    $single_dsp = $this->productUtil->num_uf($request->input('single_dsp', 0));
-                    $single_dpp_inc_tax = $request->filled('single_dpp_inc_tax')
-                        ? $this->productUtil->num_uf($request->input('single_dpp_inc_tax'))
-                        : ($single_dpp + ($single_dpp * ($taxMeta['tax_rate'] / 100)));
-                    $single_dsp_inc_tax = $request->filled('single_dsp_inc_tax')
-                        ? $this->productUtil->num_uf($request->input('single_dsp_inc_tax'))
-                        : ($single_dsp + ($single_dsp * ($taxMeta['tax_rate'] / 100)));
+                    // Default behavior for non-exempted products (handles Raw Material & With/Without GST fallback)
+                    $prices = $this->resolveNonExemptedVariationPrices(
+                        $request->only(['single_dpp', 'single_dpp_inc_tax', 'single_dsp', 'single_dsp_inc_tax', 'profit_percent']),
+                        (float) $taxMeta['tax_rate']
+                    );
 
                     $this->productUtil->createSingleProductVariation(
                         $product->id,
                         $product->sku,
-                        $single_dpp,
-                        $single_dpp_inc_tax,
-                        $request->input('profit_percent', 0),
-                        $single_dsp,
-                        $single_dsp_inc_tax
+                        $prices['dpp'],
+                        $prices['dpp_inc_tax'],
+                        $prices['profit_percent'],
+                        $prices['dsp'],
+                        $prices['dsp_inc_tax']
                     );
                 }
             } elseif ($product->type == 'variable') {
@@ -1567,7 +1628,7 @@ class ProductController extends Controller
             $product->product_custom_field19 = $product_details['product_custom_field19'] ?? null;
             $product->product_custom_field20 = $product_details['product_custom_field20'] ?? null;
 
-            $product->product_description = $product_details['product_description'];
+            $product->product_description = $product_details['product_description'] ?? null;
             $product->sub_unit_ids = ! empty($product_details['sub_unit_ids']) ? $product_details['sub_unit_ids'] : null;
             // $product->preparation_time_in_minutes = $product_details['preparation_time_in_minutes'];
             // $product->warranty_id = ! empty($request->input('warranty_id')) ? $request->input('warranty_id') : null;
@@ -1665,21 +1726,17 @@ class ProductController extends Controller
                     $variation->default_sell_price = $selling_price;
                     $variation->sell_price_inc_tax = $selling_price;
                 } else {
-                    $single_dpp = $this->productUtil->num_uf($single_data['single_dpp'] ?? 0);
-                    $single_dsp = $this->productUtil->num_uf($single_data['single_dsp'] ?? 0);
-                    $single_dpp_inc_tax = ! empty($single_data['single_dpp_inc_tax'])
-                        ? $this->productUtil->num_uf($single_data['single_dpp_inc_tax'])
-                        : ($single_dpp + ($single_dpp * ($taxMeta['tax_rate'] / 100)));
-                    $single_dsp_inc_tax = ! empty($single_data['single_dsp_inc_tax'])
-                        ? $this->productUtil->num_uf($single_data['single_dsp_inc_tax'])
-                        : ($single_dsp + ($single_dsp * ($taxMeta['tax_rate'] / 100)));
+                    $prices = $this->resolveNonExemptedVariationPrices(
+                        $single_data,
+                        (float) $taxMeta['tax_rate']
+                    );
 
                     $variation->sub_sku = $product->sku;
-                    $variation->default_purchase_price = $single_dpp;
-                    $variation->dpp_inc_tax = $single_dpp_inc_tax;
-                    $variation->profit_percent = $this->productUtil->num_uf($single_data['profit_percent'] ?? 0);
-                    $variation->default_sell_price = $single_dsp;
-                    $variation->sell_price_inc_tax = $single_dsp_inc_tax;
+                    $variation->default_purchase_price = $prices['dpp'];
+                    $variation->dpp_inc_tax = $prices['dpp_inc_tax'];
+                    $variation->profit_percent = $prices['profit_percent'];
+                    $variation->default_sell_price = $prices['dsp'];
+                    $variation->sell_price_inc_tax = $prices['dsp_inc_tax'];
                 }
 
                 \Log::info('Product Price Update: ID: ' . $product->id . ' | Variation ID: ' . $variation->id . ' | Purchase Price: ' . $variation->default_purchase_price . ' | Selling Price: ' . $variation->default_sell_price);

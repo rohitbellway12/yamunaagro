@@ -401,11 +401,20 @@
                     $('#exempted_price_fields').hide();
                     $('#buying_price, #selling_price').prop('disabled', true);
                     $('#product_form_part').show().find('input, select').prop('disabled', false);
+
+                    if (productType === 'raw_material') {
+                        $('.non-exempted-sell-col').hide().find('input, select').prop('disabled', true);
+                    } else {
+                        $('.non-exempted-sell-col').show().find('input, select').prop('disabled', false);
+                    }
                 }
             }
 
             // Initialize values before setting up auto-sync listeners
             prefillVariationFields();
+            if (typeof syncSingleProductTaxBreakdown === 'function') {
+                syncSingleProductTaxBreakdown();
+            }
 
             // Auto-sync Tax Exempted Status from selected Applicable HSN (product.js handles inc-tax recalculation)
             $(document).on('change select2:select', '#tax', function() {
@@ -458,7 +467,7 @@
             });
 
             // Initial UI sync without wiping preloaded variation prices
-            var initialRate = parseFloat($('#tax').find(':selected').data('rate'));
+            var initialRate = parseFloat($('#tax').find('option:selected').attr('data-rate'));
             updateHsnHint(isNaN(initialRate) ? 0 : initialRate);
             toggleFieldsBasedOnStatus();
 
@@ -486,84 +495,6 @@
                 //     console.log('Pressed: ' + iKeyCode);
                 // }
             });
-        });
-    </script>
-
-    <script>
-        $(document).ready(function() {
-            // Handle exempted status change
-            $('#exempted_status').on('change', function() {
-                var status = $(this).val();
-                
-                if (status === 'exempted') {
-                    $('#exempted_price_fields').show();
-                    $('#tax_div').hide();
-                    $('#tax_type').val('exclusive');
-                    $('#product_form_part').hide();
-                } else {
-                    $('#exempted_price_fields').hide();
-                    $('#tax_div').show();
-                    $('#tax_type').val('inclusive');
-                    $('#product_form_part').show();
-                }
-            });
-
-            // Handle tax selection
-            $('#tax').on('change', function() {
-                var taxId = $(this).val();
-                if (taxId) {
-                    $.ajax({
-                        url: '/get-tax-details/' + taxId,
-                        dataType: 'json',
-                        success: function(data) {
-                            var purchasePrice = parseFloat($('#single_dpp').val()) || 0;
-                            var sellingPrice = parseFloat($('#single_dsp').val()) || 0;
-                            
-                            if (purchasePrice > 0) {
-                                var taxAmount = purchasePrice * (data.rate / 100);
-                                var totalPurchasePrice = purchasePrice + taxAmount;
-                                $('#single_dpp_inc_tax').val(totalPurchasePrice.toFixed(2));
-                            }
-                            
-                            if (sellingPrice > 0) {
-                                var taxAmount = sellingPrice * (data.rate / 100);
-                                var totalSellingPrice = sellingPrice + taxAmount;
-                                $('#single_dsp_inc_tax').val(totalSellingPrice.toFixed(2));
-                            }
-                        }
-                    });
-                }
-            });
-
-            // Handle price input changes for non-exempted
-            $('#single_dpp, #single_dsp').on('input', function() {
-                var taxId = $('#tax').val();
-                if (taxId) {
-                    $.ajax({
-                        url: '/get-tax-details/' + taxId,
-                        dataType: 'json',
-                        success: function(data) {
-                            var purchasePrice = parseFloat($('#single_dpp').val()) || 0;
-                            var sellingPrice = parseFloat($('#single_dsp').val()) || 0;
-                            
-                            if (purchasePrice > 0) {
-                                var taxAmount = purchasePrice * (data.rate / 100);
-                                var totalPurchasePrice = purchasePrice + taxAmount;
-                                $('#single_dpp_inc_tax').val(totalPurchasePrice.toFixed(2));
-                            }
-                            
-                            if (sellingPrice > 0) {
-                                var taxAmount = sellingPrice * (data.rate / 100);
-                                var totalSellingPrice = sellingPrice + taxAmount;
-                                $('#single_dsp_inc_tax').val(totalSellingPrice.toFixed(2));
-                            }
-                        }
-                    });
-                }
-            });
-
-            // Trigger initial state
-            $('#exempted_status').trigger('change');
         });
     </script>
 @endsection

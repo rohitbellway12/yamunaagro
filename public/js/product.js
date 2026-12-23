@@ -34,157 +34,68 @@ $(document).ready(function() {
     //Start For product type single
 
 
-$(document).on('change', 'select#tax', function() {
-    console.log("hello");
-    var tax_rate = $(this).find(':selected').data('rate');
-    console.log(tax_rate); // Debugging step to check tax_rate
-    var purchase_exc_tax = __read_number($('input#single_dpp'));
-    var purchase_inc_tax = __add_percent(purchase_exc_tax, tax_rate);
-    console.log(purchase_inc_tax);
-    __write_number($('input#single_dpp_inc_tax'), purchase_inc_tax);
+// Calculate readonly With-GST prices, hidden profit_percent, and live GST hints from Without-GST inputs
+function syncSingleProductTaxBreakdown() {
+    if (!$('#single_dpp').length) {
+        return;
+    }
+
+    var rawRate = $('select#tax').find(':selected').attr('data-rate');
+    var tax_rate = parseFloat(rawRate);
+    if (isNaN(tax_rate)) {
+        tax_rate = 0;
+    }
+
+    var rawDpp = $('input#single_dpp').val();
+    var purchase_exc_tax = (rawDpp !== undefined && rawDpp !== '') ? __read_number($('input#single_dpp')) : 0;
+    if (isNaN(purchase_exc_tax)) {
+        purchase_exc_tax = 0;
+    }
+    var purchase_inc_tax = (tax_rate > 0) ? (purchase_exc_tax + (purchase_exc_tax * (tax_rate / 100))) : purchase_exc_tax;
+    $('input#single_dpp_inc_tax').val(rawDpp !== '' ? parseFloat(purchase_inc_tax.toFixed(4)) : '');
+
+    if (rawDpp !== '' && purchase_exc_tax > 0 && tax_rate > 0) {
+        var gstAmtDpp = purchase_inc_tax - purchase_exc_tax;
+        $('#dpp_gst_preview').text(tax_rate + '% GST: ₹ ' + parseFloat(gstAmtDpp.toFixed(4)));
+    } else if (rawDpp !== '' && purchase_exc_tax > 0) {
+        $('#dpp_gst_preview').text('0% GST');
+    } else {
+        $('#dpp_gst_preview').text('');
+    }
+
+    var rawDsp = $('input#single_dsp').val();
+    var selling_exc_tax = (rawDsp !== undefined && rawDsp !== '') ? __read_number($('input#single_dsp')) : 0;
+    if (isNaN(selling_exc_tax)) {
+        selling_exc_tax = 0;
+    }
+    var selling_inc_tax = (tax_rate > 0) ? (selling_exc_tax + (selling_exc_tax * (tax_rate / 100))) : selling_exc_tax;
+    $('input#single_dsp_inc_tax').val(rawDsp !== '' ? parseFloat(selling_inc_tax.toFixed(4)) : '');
+
+    var profit_percent = (purchase_exc_tax > 0 && selling_exc_tax > 0)
+        ? __get_rate(purchase_exc_tax, selling_exc_tax)
+        : 0;
+    $('input#profit_percent').val(parseFloat(profit_percent.toFixed(4)));
+
+    if (rawDsp !== '' && selling_exc_tax > 0 && tax_rate > 0) {
+        var gstAmtDsp = selling_inc_tax - selling_exc_tax;
+        $('#dsp_gst_preview').text(tax_rate + '% GST: ₹ ' + parseFloat(gstAmtDsp.toFixed(4)));
+    } else if (rawDsp !== '' && selling_exc_tax > 0) {
+        $('#dsp_gst_preview').text('0% GST');
+    } else {
+        $('#dsp_gst_preview').text('');
+    }
+}
+
+$(document).on('change select2:select', 'select#tax', function() {
+    syncSingleProductTaxBreakdown();
 });
 
-//If tax rate is changed
-$(document).on('change', 'select#tax', function() {
-    console.log("hello2");
-   
-        console.log("hello");
-        var purchase_exc_tax = __read_number($('input#single_dpp'));
-        purchase_exc_tax = purchase_exc_tax == undefined ? 0 : purchase_exc_tax;
-
-        var tax_rate = $('select#tax')
-            .find(':selected')
-            .data('rate');
-            console.log(tax_rate);
-        tax_rate = tax_rate == undefined ? 0 : tax_rate;
-
-        var purchase_inc_tax = __add_percent(purchase_exc_tax, tax_rate);
-        __write_number($('input#single_dpp_inc_tax'), purchase_inc_tax);
-
-        console.log(purchase_inc_tax ,"final");
-
-        var selling_price = __read_number($('input#single_dsp'));
-        var selling_price_inc_tax = __add_percent(selling_price, tax_rate);
-        __write_number($('input#single_dsp_inc_tax'), selling_price_inc_tax);
-    
+$(document).on('input change', 'input#single_dpp, input#single_dsp', function() {
+    syncSingleProductTaxBreakdown();
 });
 
-
-
-    //If purchase price exc tax is changed
-    $(document).on('change', 'input#single_dpp', function(e) {
-        var purchase_exc_tax = __read_number($('input#single_dpp'));
-        purchase_exc_tax = purchase_exc_tax == undefined ? 0 : purchase_exc_tax;
-
-        var tax_rate = $('select#tax')
-            .find(':selected')
-            .data('rate');
-            console.log("tax_rate",tax_rate);
-        tax_rate = tax_rate == undefined ? 0 : tax_rate;
-    //    console.log("tax" , tax_rate);
-
-        var purchase_inc_tax = __add_percent(purchase_exc_tax, tax_rate);
-        // console.log(purchase_inc_tax);
-        __write_number($('input#single_dpp_inc_tax'), purchase_inc_tax);
-
-        var profit_percent = __read_number($('#profit_percent'));
-        var selling_price = __add_percent(purchase_exc_tax, profit_percent);
-        __write_number($('input#single_dsp'), selling_price);
-
-        var selling_price_inc_tax = __add_percent(selling_price, tax_rate);
-        __write_number($('input#single_dsp_inc_tax'), selling_price_inc_tax);
-    });
-
-
-    
-
-    //If purchase price inc tax is changed
-    $(document).on('change', 'input#single_dpp_inc_tax', function(e) {
-        var purchase_inc_tax = __read_number($('input#single_dpp_inc_tax'));
-        purchase_inc_tax = purchase_inc_tax == undefined ? 0 : purchase_inc_tax;
-
-        var tax_rate = $('select#tax')
-            .find(':selected')
-            .data('rate');
-        tax_rate = tax_rate == undefined ? 0 : tax_rate;
-
-        var purchase_exc_tax = __get_principle(purchase_inc_tax, tax_rate);
-        __write_number($('input#single_dpp'), purchase_exc_tax);
-        $('input#single_dpp').change();
-
-        var profit_percent = __read_number($('#profit_percent'));
-        profit_percent = profit_percent == undefined ? 0 : profit_percent;
-        var selling_price = __add_percent(purchase_exc_tax, profit_percent);
-        __write_number($('input#single_dsp'), selling_price);
-
-        var selling_price_inc_tax = __add_percent(selling_price, tax_rate);
-        __write_number($('input#single_dsp_inc_tax'), selling_price_inc_tax);
-    });
-
-    $(document).on('change', 'input#profit_percent', function(e) {
-        var tax_rate = $('select#tax')
-            .find(':selected')
-            .data('rate');
-        tax_rate = tax_rate == undefined ? 0 : tax_rate;
-
-        var purchase_inc_tax = __read_number($('input#single_dpp_inc_tax'));
-        purchase_inc_tax = purchase_inc_tax == undefined ? 0 : purchase_inc_tax;
-
-        var purchase_exc_tax = __read_number($('input#single_dpp'));
-        purchase_exc_tax = purchase_exc_tax == undefined ? 0 : purchase_exc_tax;
-
-        var profit_percent = __read_number($('input#profit_percent'));
-        var selling_price = __add_percent(purchase_exc_tax, profit_percent);
-        __write_number($('input#single_dsp'), selling_price);
-
-        var selling_price_inc_tax = __add_percent(selling_price, tax_rate);
-        __write_number($('input#single_dsp_inc_tax'), selling_price_inc_tax);
-    });
-
-    $(document).on('change', 'input#single_dsp', function(e) {
-        var tax_rate = $('select#tax')
-            .find(':selected')
-            .data('rate');
-        tax_rate = tax_rate == undefined ? 0 : tax_rate;
-
-        var selling_price = __read_number($('input#single_dsp'));
-        var purchase_exc_tax = __read_number($('input#single_dpp'));
-        var profit_percent = __read_number($('input#profit_percent'));
-
-        //if purchase price not set
-        if (purchase_exc_tax == 0) {
-            profit_percent = 0;
-        } else {
-            profit_percent = __get_rate(purchase_exc_tax, selling_price);
-        }
-
-        __write_number($('input#profit_percent'), profit_percent);
-
-        var selling_price_inc_tax = __add_percent(selling_price, tax_rate);
-        __write_number($('input#single_dsp_inc_tax'), selling_price_inc_tax);
-    });
-
-    $(document).on('change', 'input#single_dsp_inc_tax', function(e) {
-        var tax_rate = $('select#tax')
-            .find(':selected')
-            .data('rate');
-        tax_rate = tax_rate == undefined ? 0 : tax_rate;
-        var selling_price_inc_tax = __read_number($('input#single_dsp_inc_tax'));
-
-        var selling_price = __get_principle(selling_price_inc_tax, tax_rate);
-        __write_number($('input#single_dsp'), selling_price);
-        var purchase_exc_tax = __read_number($('input#single_dpp'));
-        var profit_percent = __read_number($('input#profit_percent'));
-
-        //if purchase price not set
-        if (purchase_exc_tax == 0) {
-            profit_percent = 0;
-        } else {
-            profit_percent = __get_rate(purchase_exc_tax, selling_price);
-        }
-
-        __write_number($('input#profit_percent'), profit_percent);
-    });
+// Initialize GST previews on load (especially for Product Edit)
+syncSingleProductTaxBreakdown();
 
     if ($('#product_add_form').length) {
         // $('form#product_add_form').validate({
@@ -603,12 +514,6 @@ $(document).on('change', 'select#tax', function() {
 function toggle_dsp_input() {
     var tax_type = $('#tax_type').val();
     if (tax_type == 'inclusive') {
-        $('.dsp_label').each(function() {
-            $(this).text(LANG.inc_tax);
-        });
-        $('#single_dsp').addClass('hide');
-        $('#single_dsp_inc_tax').removeClass('hide');
-
         $('.add-product-price-table')
             .find('.variable_dsp_inc_tax')
             .each(function() {
@@ -620,12 +525,6 @@ function toggle_dsp_input() {
                 $(this).addClass('hide');
             });
     } else if (tax_type == 'exclusive') {
-        $('.dsp_label').each(function() {
-            $(this).text(LANG.exc_tax);
-        });
-        $('#single_dsp').removeClass('hide');
-        $('#single_dsp_inc_tax').addClass('hide');
-
         $('.add-product-price-table')
             .find('.variable_dsp_inc_tax')
             .each(function() {

@@ -71,7 +71,13 @@ class AppServiceProvider extends ServiceProvider
         });
 
 
-        $asset_v = config('constants.asset_version', 1);
+        $jsModStamp = max(
+            (int) @filemtime(public_path('js/product.js')),
+            (int) @filemtime(public_path('js/pos.js')),
+            (int) @filemtime(public_path('js/purchase.js')),
+            (int) @filemtime(public_path('js/functions.js'))
+        );
+        $asset_v = config('constants.asset_version', 1) . ($jsModStamp > 0 ? '_' . $jsModStamp : '');
         View::share('asset_v', $asset_v);
 
         // Share the list of modules enabled in sidebar

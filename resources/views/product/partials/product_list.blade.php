@@ -5,28 +5,27 @@
 <table class="table table-bordered table-striped ajax_view hide-footer" id="product_table">
     <thead>
         <tr>
-            <th><input type="checkbox" id="select-all-row" data-table-id="product_table"></th>
-            <th class="tw-w-full">{{__('lang_v1.product_image')}} </th>
-            <th>@lang('messages.action')</th>
-            <th>@lang('sale.product')</th>
+            <th style="width: 32px; text-align: center;"><input type="checkbox" id="select-all-row" data-table-id="product_table"></th>
+            <th style="width: 58px; text-align: center;">{{__('lang_v1.product_image')}}</th>
+            <th style="width: 85px;">@lang('messages.action')</th>
+            <th style="min-width: 180px;">@lang('sale.product')</th>
             <th>@lang('purchase.business_location') @show_tooltip(__('lang_v1.product_business_location_tooltip'))</th>
             @can('view_purchase_price')
                 @php 
                     $colspan++;
                 @endphp
-                <th>@lang('lang_v1.unit_perchase_price')</th>
+                <th class="text-right">@lang('lang_v1.unit_perchase_price')</th>
             @endcan
             @can('access_default_selling_price')
                 @php 
                     $colspan++;
                 @endphp
-                <th>@lang('lang_v1.selling_price')</th>
+                <th class="text-right">@lang('lang_v1.selling_price')</th>
             @endcan
             <th>@lang('report.current_stock')</th>
             <th>@lang('product.product_type')</th>
             <th>@lang('product.category')</th>
             <th>@lang('product.brand')</th>
-            <!--<th>@lang('product.tax')</th>-->
             <th>@lang('Tax/HSN')</th>
             
             <!--<th>@lang('product.hsn')</th>-->

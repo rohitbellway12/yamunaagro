@@ -611,6 +611,12 @@
                 $('#product_form_part').show().find('input, select').prop('disabled', false);
                 $('.exempted-fields').hide();
                 $('#buying_price, #selling_price').prop('disabled', true);
+
+                if (productType === 'raw_material') {
+                    $('.non-exempted-sell-col').hide().find('input, select').prop('disabled', true);
+                } else {
+                    $('.non-exempted-sell-col').show().find('input, select').prop('disabled', false);
+                }
             }
         }
 
