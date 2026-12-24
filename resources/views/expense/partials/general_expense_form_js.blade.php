@@ -81,31 +81,77 @@
                 recalcGeneralExpenseTotal();
             });
 
-            $(document).on('input change', '#ge_party_name', function() {
-                var val = ($(this).val() || '').trim();
-                var $opt = $('#ge_party_list option').filter(function() {
-                    return ($(this).attr('value') || '').trim().toLowerCase() === val.toLowerCase();
-                }).first();
-                if ($opt.length) {
-                    if ($opt.attr('data-gst') && !$('#ge_party_gst_no').val()) {
-                        $('#ge_party_gst_no').val($opt.attr('data-gst'));
-                    }
-                    if ($opt.attr('data-city') && !$('#ge_city').val()) {
-                        $('#ge_city').val($opt.attr('data-city'));
-                    }
+            $(document).on('change select2:select', '#ge_party_name', function() {
+                var $opt = $(this).find('option:selected');
+                var gst = $opt.attr('data-gst') || '';
+                var city = $opt.attr('data-city') || '';
+                if (gst) {
+                    $('#ge_party_gst_no').val(gst);
+                }
+                if (city) {
+                    $('#ge_city').val(city);
                 }
             });
 
-            $(document).on('change', '#ge_payment_mode', function() {
-                var mode = ($(this).val() || '').toUpperCase();
-                var $method = $('.payment_types_dropdown').first();
-                if ($method.length && mode) {
-                    if (mode === 'CASH') $method.val('cash').trigger('change');
-                    else if (mode === 'CHEQUE') $method.val('cheque').trigger('change');
-                    else if (mode === 'BANK TRANSFER') $method.val('bank_transfer').trigger('change');
-                    else $method.val('other').trigger('change');
-                }
+            $(document).on('click', '#ge_add_party_btn', function() {
+                $('#ge_modal_party_name').val('');
+                $('#ge_modal_party_gst').val('');
+                $('#ge_modal_party_city').val('');
+                $('#ge_add_party_modal').modal('show');
+                setTimeout(function() {
+                    $('#ge_modal_party_name').focus();
+                }, 250);
             });
+
+            $(document).on('click', '#ge_save_party_btn', function() {
+                var name = ($('#ge_modal_party_name').val() || '').trim();
+                var gst = ($('#ge_modal_party_gst').val() || '').trim();
+                var city = ($('#ge_modal_party_city').val() || '').trim();
+                if (!name) {
+                    if (typeof toastr !== 'undefined') {
+                        toastr.error('Please enter Party Name');
+                    } else {
+                        alert('Please enter Party Name');
+                    }
+                    $('#ge_modal_party_name').focus();
+                    return;
+                }
+
+                var $sel = $('#ge_party_name');
+                var $existing = $sel.find('option').filter(function() {
+                    return ($(this).val() || '').trim().toLowerCase() === name.toLowerCase();
+                }).first();
+
+                if ($existing.length) {
+                    if (gst) $existing.attr('data-gst', gst);
+                    if (city) $existing.attr('data-city', city);
+                    $sel.val($existing.val()).trigger('change');
+                } else {
+                    var $newOpt = $('<option></option>')
+                        .val(name)
+                        .text(name)
+                        .attr('data-gst', gst)
+                        .attr('data-city', city)
+                        .prop('selected', true);
+                    $sel.append($newOpt).trigger('change');
+                }
+                if ($sel.hasClass('select2-hidden-accessible')) {
+                    $sel.trigger('change.select2');
+                }
+
+                if (gst) $('#ge_party_gst_no').val(gst);
+                if (city) $('#ge_city').val(city);
+
+                $('#ge_add_party_modal').modal('hide');
+            });
+
+            if ($('#ge_party_name').length) {
+                $('#ge_party_name').select2({
+                    width: '100%',
+                    placeholder: 'Please Select',
+                    allowClear: true
+                });
+            }
 
             toggleGeneralExpenseSection();
         });

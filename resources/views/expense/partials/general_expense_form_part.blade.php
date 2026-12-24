@@ -33,12 +33,33 @@
             <div class="col-sm-3">
                 <div class="form-group">
                     <label for="ge_party_name">Name of Party:*</label>
-                    <input type="text" name="ge[party_name]" id="ge_party_name" list="ge_party_list" class="form-control ge-input" value="{{ $ged->party_name ?? '' }}" placeholder="Type or select party">
-                    <datalist id="ge_party_list">
-                        @foreach(($party_contacts ?? []) as $pc)
-                            <option value="{{ $pc['name'] }}" data-gst="{{ $pc['tax_number'] }}" data-city="{{ $pc['city'] }}"></option>
-                        @endforeach
-                    </datalist>
+                    <div class="input-group">
+                        <select name="ge[party_name]" id="ge_party_name" class="form-control select2 ge-input" style="width: 100%;">
+                            <option value="">Please Select</option>
+                            @php
+                                $selected_party = trim((string) ($ged->party_name ?? ''));
+                                $party_found = false;
+                            @endphp
+                            @foreach(($party_contacts ?? []) as $pc)
+                                @php
+                                    $is_match = ($selected_party !== '' && strtolower($pc['name']) === strtolower($selected_party));
+                                    if ($is_match) { $party_found = true; }
+                                @endphp
+                                <option value="{{ $pc['name'] }}"
+                                    data-gst="{{ $pc['tax_number'] }}"
+                                    data-city="{{ $pc['city'] }}"
+                                    {{ $is_match ? 'selected' : '' }}>{{ $pc['name'] }}</option>
+                            @endforeach
+                            @if($selected_party !== '' && ! $party_found)
+                                <option value="{{ $selected_party }}" data-gst="{{ $ged->party_gst_no ?? '' }}" data-city="{{ $ged->city ?? '' }}" selected>{{ $selected_party }}</option>
+                            @endif
+                        </select>
+                        <span class="input-group-btn">
+                            <button type="button" class="btn btn-default bg-white btn-flat" id="ge_add_party_btn" title="Add New Party">
+                                <i class="fa fa-plus-circle text-primary fa-lg"></i>
+                            </button>
+                        </span>
+                    </div>
                 </div>
             </div>
             <div class="col-sm-3">
@@ -168,31 +189,46 @@
             </div>
         </div>
 
-        <hr style="margin: 10px 0 15px;">
-
         <div class="row">
-            <div class="col-sm-4">
-                <div class="form-group">
-                    <label for="ge_payment_mode">Mode of Payment:</label>
-                    <select name="ge[payment_mode]" id="ge_payment_mode" class="form-control ge-input">
-                        <option value="">-- Select Mode --</option>
-                        @foreach(['CURRENT UPI', 'CASH', 'ONLINE', 'BANK TRANSFER', 'CHEQUE'] as $pm)
-                            <option value="{{ $pm }}" {{ ($ged->payment_mode ?? '') === $pm ? 'selected' : '' }}>{{ $pm }}</option>
-                        @endforeach
-                    </select>
-                </div>
-            </div>
-            <div class="col-sm-4">
-                <div class="form-group">
-                    <label for="ge_payment_date">Payment Date:</label>
-                    <input type="date" name="ge[payment_date]" id="ge_payment_date" class="form-control ge-input" value="{{ $payment_date_val }}">
-                </div>
-            </div>
-            <div class="col-sm-4">
+            <div class="col-sm-12">
                 <div class="alert alert-info" style="margin-bottom: 0; padding: 8px 12px; font-size: 12px;">
-                    <strong>Formula:</strong> Amount + GST + Cess + Interest - Vatav - Discount - TDS = <strong>Total</strong><br>
-                    Final Total upar wale <em>Total amount</em> box me auto-fill hoga.
+                    <strong>Formula:</strong> Amount + GST + Cess + Interest - Vatav - Discount - TDS = <strong>Total</strong> &nbsp;|&nbsp;
+                    Final Total upar wale <em>Total amount</em> box me auto-fill hoga. Payment entry niche wale <strong>Add payment</strong> section me karein (bina duplicate confusion ke).
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Add Party Modal for General Expenses -->
+<div class="modal fade" id="ge_add_party_modal" tabindex="-1" role="dialog" aria-labelledby="geAddPartyModalLabel">
+    <div class="modal-dialog modal-sm" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title" id="geAddPartyModalLabel">
+                    <i class="fa fa-plus-circle text-primary"></i> Add New Party
+                </h4>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="ge_modal_party_name">Party Name:*</label>
+                    <input type="text" id="ge_modal_party_name" class="form-control" placeholder="e.g. AIRTEL, INCOME TAX">
+                </div>
+                <div class="form-group">
+                    <label for="ge_modal_party_gst">Party GST No.:</label>
+                    <input type="text" id="ge_modal_party_gst" class="form-control" placeholder="Optional GST No.">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="ge_modal_party_city">City:</label>
+                    <input type="text" id="ge_modal_party_city" class="form-control" placeholder="e.g. INDORE">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="ge_save_party_btn">Add Party</button>
             </div>
         </div>
     </div>

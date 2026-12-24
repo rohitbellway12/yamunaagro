@@ -106,15 +106,57 @@
   </div> <!--box end-->
   @include('expense.partials.general_expense_form_part')
   @include('expense.recur_expense_form_part')
+
+  @php
+    $expense_paid = (float) $expense->payment_lines()->sum('amount');
+    $expense_due = max(0, (float) $expense->final_total - $expense_paid);
+  @endphp
+  @component('components.widget', ['class' => 'box-solid', 'title' => __('purchase.add_payment')])
+    <div class="row">
+      <div class="col-sm-3">
+        <strong>@lang('sale.total_amount'):</strong><br>
+        <span class="tw-text-lg tw-font-bold">₹ {{ number_format((float) $expense->final_total, 2) }}</span>
+      </div>
+      <div class="col-sm-3">
+        <strong>@lang('purchase.payment_status'):</strong><br>
+        <span class="label @payment_status($expense->payment_status)">{{ __('lang_v1.' . $expense->payment_status) }}</span>
+      </div>
+      <div class="col-sm-3">
+        <strong>Paid:</strong><br>
+        <span class="tw-text-lg tw-font-bold text-success">₹ {{ number_format($expense_paid, 2) }}</span>
+      </div>
+      <div class="col-sm-3">
+        <strong>@lang('purchase.payment_due'):</strong><br>
+        <span class="tw-text-lg tw-font-bold text-danger">₹ {{ number_format($expense_due, 2) }}</span>
+      </div>
+    </div>
+    <hr>
+    <div class="row">
+      <div class="col-sm-12">
+        @if($expense->payment_status != 'paid')
+          <a href="{{ action([\App\Http\Controllers\TransactionPaymentController::class, 'addPayment'], [$expense->id]) }}" class="btn btn-primary btn-sm add_payment_modal">
+            <i class="fas fa-money-bill-alt"></i> @lang('purchase.add_payment')
+          </a>
+        @endif
+        <a href="{{ action([\App\Http\Controllers\TransactionPaymentController::class, 'show'], [$expense->id]) }}" class="btn btn-default btn-sm view_payment_modal">
+          <i class="fas fa-eye"></i> @lang('purchase.view_payments')
+        </a>
+      </div>
+    </div>
+  @endcomponent
+
   <div class="col-sm-12 text-center">
     <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white tw-dw-btn-lg">@lang('messages.update')</button>
   </div>
 
 {!! Form::close() !!}
 </section>
+<div class="modal fade payment_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
+<div class="modal fade edit_payment_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
 @stop
 @section('javascript')
 @include('expense.partials.general_expense_form_js')
+<script src="{{ asset('js/payment.js?v=' . $asset_v) }}"></script>
 <script type="text/javascript">
   __page_leave_confirmation('#add_expense_form');
 </script>

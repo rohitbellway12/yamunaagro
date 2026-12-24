@@ -148,6 +148,12 @@ class ExpenseController extends Controller
 
         $billNo = trim((string) ($ge['bill_no'] ?? ''));
 
+        $latestPayment = $expense->payment_lines()->orderByDesc('paid_on')->first();
+        $paymentMode = $latestPayment ? strtoupper(str_replace('_', ' ', (string) $latestPayment->method)) : null;
+        $paymentDate = ($latestPayment && ! empty($latestPayment->paid_on))
+            ? \Carbon::parse($latestPayment->paid_on)->format('Y-m-d')
+            : null;
+
         GeneralExpenseDetail::updateOrCreate(
             ['transaction_id' => $expense->id],
             [
@@ -170,8 +176,8 @@ class ExpenseController extends Controller
                 'discount_amount' => $discount,
                 'tds_amount' => $tds,
                 'total_amount' => $finalTotal,
-                'payment_mode' => trim((string) ($ge['payment_mode'] ?? '')) ?: null,
-                'payment_date' => ! empty($ge['payment_date']) ? $ge['payment_date'] : null,
+                'payment_mode' => $paymentMode ?: (trim((string) ($ge['payment_mode'] ?? '')) ?: null),
+                'payment_date' => $paymentDate ?: (! empty($ge['payment_date']) ? $ge['payment_date'] : null),
             ]
         );
 
