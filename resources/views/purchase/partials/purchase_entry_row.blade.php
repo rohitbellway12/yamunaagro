@@ -148,7 +148,10 @@
                     <option value="" data-tax_amount="0" @if( $force_none_tax )
                     selected @endif >@lang('lang_v1.none')</option>
                     @foreach($taxes as $tax)
-                        <option value="{{ $tax->id }}" data-tax_amount="{{ $tax->amount }}" @if( ! $force_none_tax && $tax_id == $tax->id ) selected @endif >{{ $tax->name }}</option>
+                        @php
+                            $t_rate_str = rtrim(rtrim(number_format((float) $tax->amount, 2, '.', ''), '0'), '.');
+                        @endphp
+                        <option value="{{ $tax->id }}" data-tax_amount="{{ $tax->amount }}" @if( ! $force_none_tax && $tax_id == $tax->id ) selected @endif >{{ $tax->name }} ({{ $t_rate_str }}%)</option>
                     @endforeach
                 </select>
                 {!! Form::hidden('purchases[' . $row_count . '][item_tax]', 0, ['class' => 'purchase_product_unit_tax']); !!}
@@ -166,7 +169,7 @@
                 $dpp_inc_tax = !empty($purchase_order_line) ? number_format($purchase_order_line->purchase_price_inc_tax/$purchase_order->exchange_rate, 4, $currency_details->decimal_separator, $currency_details->thousand_separator) : $dpp_inc_tax;
 
             @endphp
-            {!! Form::text('purchases[' . $row_count . '][purchase_price_inc_tax]', $dpp_inc_tax, ['class' => 'form-control input-sm purchase_unit_cost_after_tax input_number input_price', 'required']); !!}
+            {!! Form::text('purchases[' . $row_count . '][purchase_price_inc_tax]', $dpp_inc_tax, ['class' => 'form-control input-sm purchase_unit_cost_after_tax input_number input_price', 'required', 'readonly', 'style' => 'background-color: #f3f4f6; cursor: not-allowed;']); !!}
         </td>
         <td>
             <span class="row_subtotal_after_tax display_currency">0</span>

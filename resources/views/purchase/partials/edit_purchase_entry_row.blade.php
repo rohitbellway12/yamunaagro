@@ -14,13 +14,13 @@
                 <th>#</th>
                 <th>@lang( 'product.product_name' )</th>
                 <th>@if(empty($is_purchase_order)) @lang( 'purchase.purchase_quantity' ) @else @lang( 'lang_v1.order_quantity' ) @endif</th>
-                <th>@lang( 'lang_v1.unit_cost_before_discount' )</th>
-                <th>@lang( 'lang_v1.discount_percent' )</th>
-                <th>@lang( 'purchase.unit_cost_before_tax' )</th>
-                <th class="{{$hide_tax}}">@lang( 'purchase.subtotal_before_tax' )</th>
-                <th class="{{$hide_tax}}">@lang( 'purchase.product_tax' )</th>
-                <th class="{{$hide_tax}}">@lang( 'purchase.net_cost' )</th>
-                <th>@lang( 'purchase.line_total' )</th>
+                <th>Unit Cost (Without GST)</th>
+                <th>Discount %</th>
+                <th>Unit Cost (After Discount)</th>
+                <th class="{{$hide_tax}}">Subtotal (Without GST)</th>
+                <th class="{{$hide_tax}}">Applicable HSN / GST</th>
+                <th class="{{$hide_tax}}">Net Cost (With GST)</th>
+                <th>Total Cost (With GST)</th>
                 <th class="@if(!session('business.enable_editing_product_from_purchase') || !empty($is_purchase_order)) hide @endif">
                     @lang( 'lang_v1.profit_margin' )
                 </th>
@@ -145,7 +145,10 @@
                         <option value="" data-tax_amount="0" @if( empty( $purchase_line->tax_id ) )
                         selected @endif >@lang('lang_v1.none')</option>
                         @foreach($taxes as $tax)
-                            <option value="{{ $tax->id }}" data-tax_amount="{{ $tax->amount }}" @if( $purchase_line->tax_id == $tax->id) selected @endif >{{ $tax->name }}</option>
+                            @php
+                                $t_rate_str = rtrim(rtrim(number_format((float) $tax->amount, 2, '.', ''), '0'), '.');
+                            @endphp
+                            <option value="{{ $tax->id }}" data-tax_amount="{{ $tax->amount }}" @if( $purchase_line->tax_id == $tax->id) selected @endif >{{ $tax->name }} ({{ $t_rate_str }}%)</option>
                         @endforeach
                     </select>
                     <span class="input-group-addon purchase_product_unit_tax_text">
@@ -155,7 +158,7 @@
                 </div>
             </td>
             <td class="{{$hide_tax}}">
-                {!! Form::text('purchases[' . $loop->index . '][purchase_price_inc_tax]', number_format($purchase_line->purchase_price_inc_tax/$purchase->exchange_rate, 4, $currency_details->decimal_separator, $currency_details->thousand_separator), ['class' => 'form-control input-sm purchase_unit_cost_after_tax input_number input_price', 'required']); !!}
+                {!! Form::text('purchases[' . $loop->index . '][purchase_price_inc_tax]', number_format($purchase_line->purchase_price_inc_tax/$purchase->exchange_rate, 4, $currency_details->decimal_separator, $currency_details->thousand_separator), ['class' => 'form-control input-sm purchase_unit_cost_after_tax input_number input_price', 'required', 'readonly', 'style' => 'background-color: #f3f4f6; cursor: not-allowed;']); !!}
             </td>
             <td>
                 <span class="row_subtotal_after_tax">

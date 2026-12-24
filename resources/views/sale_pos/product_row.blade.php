@@ -451,25 +451,45 @@
 @endif -->
     @endif
     <td class="{{ $hide_tax }}">
-        <input type="text" name="products[{{ $row_count }}][unit_price_inc_tax]"
-            class="form-control pos_unit_price_inc_tax input_number input_price" value="{{ @num_format_price($unit_price_inc_tax) }}"
-            @if (!$edit_price) readonly @endif
-            @if (!empty($pos_settings['enable_msp'])) data-rule-min-value="{{ $unit_price_inc_tax }}" data-msg-min-value="{{ __('lang_v1.minimum_selling_price_error_msg', ['price' => @num_format_price($unit_price_inc_tax)]) }}" @endif>
+        <input type="text" name="products[{{ $row_count }}][unit_price]"
+            class="form-control pos_unit_price input_number input_price mousetrap"
+            placeholder="Without GST"
+            value="{{ @num_format_price($pos_unit_price) }}"
+            @if (!$edit_price) readonly @endif>
     </td>
     <td class="text-center {{ $hide_tax }}">
+        @php
+            $sell_hsn_rates = [];
+            foreach (($tax_dropdown['tax_rates'] ?? []) as $t_k => $t_v) {
+                if ($t_k === '' || $t_k === null) {
+                    $sell_hsn_rates[$t_k] = $t_v;
+                    continue;
+                }
+                $t_rate = isset($tax_dropdown['attributes'][$t_k]['data-rate']) ? (float) $tax_dropdown['attributes'][$t_k]['data-rate'] : null;
+                if ($t_rate !== null) {
+                    $sell_hsn_rates[$t_k] = $t_v . ' (' . rtrim(rtrim(number_format($t_rate, 2, '.', ''), '0'), '.') . '%)';
+                } else {
+                    $sell_hsn_rates[$t_k] = $t_v;
+                }
+            }
+        @endphp
         {!! Form::select(
             "products[$row_count][tax_id]",
-            $tax_dropdown['tax_rates'],
+            $sell_hsn_rates,
             $tax_id,
             ['placeholder' => 'Select', 'class' => 'form-control tax_id'],
             $tax_dropdown['attributes'],
         ) !!}
     </td>
     <td class="{{ $hide_tax }}">
-        <input type="text" name="products[{{ $row_count }}][unit_price]" class="form-control pos_unit_price input_number input_price mousetrap" value="{{ @num_format_price($pos_unit_price) }}">
+        <input type="text" name="products[{{ $row_count }}][unit_price_inc_tax]"
+            class="form-control pos_unit_price_inc_tax input_number input_price"
+            value="{{ @num_format_price($unit_price_inc_tax) }}"
+            readonly style="background-color: #f3f4f6; cursor: not-allowed;"
+            @if (!empty($pos_settings['enable_msp'])) data-rule-min-value="{{ $unit_price_inc_tax }}" data-msg-min-value="{{ __('lang_v1.minimum_selling_price_error_msg', ['price' => @num_format_price($unit_price_inc_tax)]) }}" @endif>
     </td>
     <td class="text-center {{ $hide_tax }}">
-        {!! Form::text("products[$row_count][item_tax]", @num_format($item_tax), ['class' => 'form-control item_tax input_number', 'readonly' => 'readonly']) !!}
+        {!! Form::text("products[$row_count][item_tax]", @num_format($item_tax), ['class' => 'form-control item_tax input_number', 'readonly' => 'readonly', 'style' => 'background-color: #f3f4f6;']) !!}
     </td>
     @if (!empty($common_settings['enable_product_warranty']) && !empty($is_direct_sell))
         <!-- <td>

@@ -75,7 +75,8 @@ class AppServiceProvider extends ServiceProvider
             (int) @filemtime(public_path('js/product.js')),
             (int) @filemtime(public_path('js/pos.js')),
             (int) @filemtime(public_path('js/purchase.js')),
-            (int) @filemtime(public_path('js/functions.js'))
+            (int) @filemtime(public_path('js/functions.js')),
+            (int) @filemtime(public_path('js/app.js'))
         );
         $asset_v = config('constants.asset_version', 1) . ($jsModStamp > 0 ? '_' . $jsModStamp : '');
         View::share('asset_v', $asset_v);

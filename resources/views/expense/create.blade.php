@@ -119,6 +119,7 @@
 			</div>
 		</div>
 	</div> <!--box end-->
+	@include('expense.partials.general_expense_form_part')
 	@include('expense.recur_expense_form_part')
 	@component('components.widget', ['class' => 'box-solid', 'id' => "payment_rows_div", 'title' => __('purchase.add_payment')])
 	<div class="payment_row">
@@ -141,6 +142,7 @@
 </section>
 @endsection
 @section('javascript')
+@include('expense.partials.general_expense_form_js')
 <script type="text/javascript">
 	$(document).ready( function(){
 		$('.paid_on').datetimepicker({

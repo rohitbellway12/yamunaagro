@@ -104,6 +104,7 @@
       </div>
     </div>
   </div> <!--box end-->
+  @include('expense.partials.general_expense_form_part')
   @include('expense.recur_expense_form_part')
   <div class="col-sm-12 text-center">
     <button type="submit" class="tw-dw-btn tw-dw-btn-primary tw-text-white tw-dw-btn-lg">@lang('messages.update')</button>
@@ -113,6 +114,7 @@
 </section>
 @stop
 @section('javascript')
+@include('expense.partials.general_expense_form_js')
 <script type="text/javascript">
   __page_leave_confirmation('#add_expense_form');
 </script>

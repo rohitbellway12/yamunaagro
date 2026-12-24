@@ -187,12 +187,12 @@
         {!! Form::label('tax_type', __('Tax Type') . ':') !!}
         <div class="radio">
             <label>
-                {!! Form::radio('tax_type', 'igst', false, ['class' => 'input-icheck']); !!} IGST
+                {!! Form::radio('tax_type', 'cgst', false, ['class' => 'input-icheck']); !!} GST (CGST + SGST)
             </label>
         </div>
         <div class="radio">
             <label>
-                {!! Form::radio('tax_type', 'cgst', false, ['class' => 'input-icheck']); !!} CGST
+                {!! Form::radio('tax_type', 'igst', false, ['class' => 'input-icheck']); !!} IGST
             </label>
         </div>
     </div>
@@ -331,13 +331,13 @@
 								<th>#</th>
 								<th>@lang( 'product.product_name' )</th>
 								<th>@lang( 'purchase.purchase_quantity' )</th>
-								<th>@lang( 'lang_v1.unit_cost_before_discount' )</th>
-								<th>@lang( 'lang_v1.discount_percent' )</th>
+								<th>Unit Cost (Without GST)</th>
+								<th>Discount %</th>
 								<th>Unit Cost (After Discount)</th>
-								<th class="{{$hide_tax}}">@lang( 'purchase.subtotal_before_tax' )</th>
-								<th class="{{$hide_tax}}">@lang( 'purchase.product_tax' )</th>
-								<th class="{{$hide_tax}}">@lang( 'purchase.net_cost' )</th>
-								<th>@lang( 'purchase.total_cost' )</th>
+								<th class="{{$hide_tax}}">Subtotal (Without GST)</th>
+								<th class="{{$hide_tax}}">Applicable HSN / GST</th>
+								<th class="{{$hide_tax}}">Net Cost (With GST)</th>
+								<th>Total Cost (With GST)</th>
 								{{-- <th class="@if(!session('business.enable_editing_product_from_purchase')) hide @endif">
 									@lang( 'lang_v1.profit_margin' )
 								</th>

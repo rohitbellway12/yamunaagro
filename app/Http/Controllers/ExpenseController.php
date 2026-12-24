@@ -7,6 +7,7 @@ use App\AccountTransaction;
 use App\BusinessLocation;
 use App\Contact;
 use App\ExpenseCategory;
+use App\GeneralExpenseDetail;
 use App\TaxRate;
 use App\Transaction;
 use App\User;
@@ -36,6 +37,156 @@ class ExpenseController extends Controller
         $this->cashRegisterUtil = $cashRegisterUtil;
     }
 
+    private function getGeneralExpenseCategoryId(int $businessId): ?int
+    {
+        $cat = ExpenseCategory::where('business_id', $businessId)
+            ->whereNull('parent_id')
+            ->whereRaw('LOWER(TRIM(name)) = ?', ['general expenses'])
+            ->first();
+
+        return $cat ? (int) $cat->id : null;
+    }
+
+    private function getGeneralExpenseFormData(int $businessId): array
+    {
+        $contacts = Contact::where('business_id', $businessId)
+            ->select('name', 'supplier_business_name', 'tax_number', 'city')
+            ->get();
+
+        $partyMap = [];
+        foreach ($contacts as $c) {
+            $label = trim((string) ($c->supplier_business_name ?: $c->name));
+            if ($label === '') {
+                continue;
+            }
+            $partyMap[strtolower($label)] = [
+                'name' => $label,
+                'tax_number' => (string) ($c->tax_number ?? ''),
+                'city' => (string) ($c->city ?? ''),
+            ];
+        }
+
+        $prevParties = GeneralExpenseDetail::whereHas('transaction', function ($q) use ($businessId) {
+            $q->where('business_id', $businessId);
+        })->select('party_name', 'party_gst_no', 'city')->distinct()->get();
+
+        foreach ($prevParties as $pp) {
+            $label = trim((string) ($pp->party_name ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            if (! isset($partyMap[strtolower($label)])) {
+                $partyMap[strtolower($label)] = [
+                    'name' => $label,
+                    'tax_number' => (string) ($pp->party_gst_no ?? ''),
+                    'city' => (string) ($pp->city ?? ''),
+                ];
+            }
+        }
+
+        $particulars = GeneralExpenseDetail::whereHas('transaction', function ($q) use ($businessId) {
+            $q->where('business_id', $businessId);
+        })->whereNotNull('particulars')
+          ->where('particulars', '!=', '')
+          ->distinct()
+          ->pluck('particulars')
+          ->all();
+
+        return [
+            'general_expense_category_id' => $this->getGeneralExpenseCategoryId($businessId),
+            'party_contacts' => array_values($partyMap),
+            'particular_suggestions' => $particulars,
+        ];
+    }
+
+    private function isGeneralExpenseCategory(int $businessId, $categoryId, $subCategoryId = null): bool
+    {
+        $ids = array_values(array_filter([$categoryId, $subCategoryId]));
+        if (empty($ids)) {
+            return false;
+        }
+
+        return ExpenseCategory::where('business_id', $businessId)
+            ->whereIn('id', $ids)
+            ->whereRaw('LOWER(TRIM(name)) = ?', ['general expenses'])
+            ->exists();
+    }
+
+    private function saveGeneralExpenseDetails(Transaction $expense, array $ge): void
+    {
+        $base = max(0, (float) ($ge['base_amount'] ?? 0));
+        $gstRate = max(0, (float) ($ge['gst_rate'] ?? 0));
+        $gstType = ($ge['gst_type'] ?? 'cgst_sgst') === 'igst' ? 'igst' : 'cgst_sgst';
+
+        $cgst = max(0, (float) ($ge['cgst_amount'] ?? 0));
+        $sgst = max(0, (float) ($ge['sgst_amount'] ?? 0));
+        $igst = max(0, (float) ($ge['igst_amount'] ?? 0));
+        $totalGst = isset($ge['total_gst']) && $ge['total_gst'] !== ''
+            ? max(0, (float) $ge['total_gst'])
+            : ($cgst + $sgst + $igst);
+
+        if ($totalGst == 0.0 && $gstRate > 0 && $base > 0) {
+            $totalGst = round(($base * $gstRate) / 100, 2);
+            if ($gstType === 'igst') {
+                $igst = $totalGst;
+                $cgst = 0;
+                $sgst = 0;
+            } else {
+                $cgst = round($totalGst / 2, 2);
+                $sgst = round($totalGst - $cgst, 2);
+                $igst = 0;
+            }
+        }
+
+        $cess = max(0, (float) ($ge['cess_amount'] ?? 0));
+        $vatav = max(0, (float) ($ge['vatav_amount'] ?? 0));
+        $interest = max(0, (float) ($ge['interest_amount'] ?? 0));
+        $discount = max(0, (float) ($ge['discount_amount'] ?? 0));
+        $tds = max(0, (float) ($ge['tds_amount'] ?? 0));
+
+        $finalTotal = max(0, round($base + $totalGst + $cess + $interest - $vatav - $discount - $tds, 2));
+
+        $billNo = trim((string) ($ge['bill_no'] ?? ''));
+
+        GeneralExpenseDetail::updateOrCreate(
+            ['transaction_id' => $expense->id],
+            [
+                'bill_no' => $billNo !== '' ? $billNo : null,
+                'party_gst_no' => trim((string) ($ge['party_gst_no'] ?? '')) ?: null,
+                'party_name' => trim((string) ($ge['party_name'] ?? '')) ?: null,
+                'city' => trim((string) ($ge['city'] ?? '')) ?: null,
+                'particulars' => trim((string) ($ge['particulars'] ?? '')) ?: null,
+                'hsn_code' => trim((string) ($ge['hsn_code'] ?? '')) ?: null,
+                'base_amount' => $base,
+                'gst_rate' => $gstRate,
+                'gst_type' => $gstType,
+                'total_gst' => $totalGst,
+                'cgst_amount' => $cgst,
+                'sgst_amount' => $sgst,
+                'igst_amount' => $igst,
+                'cess_amount' => $cess,
+                'vatav_amount' => $vatav,
+                'interest_amount' => $interest,
+                'discount_amount' => $discount,
+                'tds_amount' => $tds,
+                'total_amount' => $finalTotal,
+                'payment_mode' => trim((string) ($ge['payment_mode'] ?? '')) ?: null,
+                'payment_date' => ! empty($ge['payment_date']) ? $ge['payment_date'] : null,
+            ]
+        );
+
+        $roundedTotal = round($finalTotal);
+        $expense->total_before_tax = $base;
+        $expense->tax_amount = $totalGst;
+        $expense->final_total = $roundedTotal;
+        if ($billNo !== '') {
+            $expense->ref_no = $billNo;
+        }
+        $expense->save();
+
+        $this->transactionUtil->updatePaymentStatus($expense->id, $roundedTotal);
+    }
+
     /**
      * Display a listing of the resource.
      *
@@ -62,6 +213,7 @@ class ExpenseController extends Controller
                         ->leftJoin('users AS U', 'transactions.expense_for', '=', 'U.id')
                         ->leftJoin('users AS usr', 'transactions.created_by', '=', 'usr.id')
                         ->leftJoin('contacts AS c', 'transactions.contact_id', '=', 'c.id')
+                        ->leftJoin('general_expense_details AS ged', 'transactions.id', '=', 'ged.transaction_id')
                         ->leftJoin(
                             'transaction_payments AS TP',
                             'transactions.id',
@@ -92,6 +244,9 @@ class ExpenseController extends Controller
                             DB::raw("CONCAT(COALESCE(usr.surname, ''),' ',COALESCE(usr.first_name, ''),' ',COALESCE(usr.last_name,'')) as added_by"),
                             'transactions.recur_parent_id',
                             'c.name as contact_name',
+                            'ged.party_name as ge_party_name',
+                            'ged.particulars as ge_particulars',
+                            'ged.bill_no as ge_bill_no',
                             'transactions.type'
                         )
                         ->with(['recurring_parent'])
@@ -164,6 +319,10 @@ class ExpenseController extends Controller
                     $query->where('transactions.created_by', $user_id)
                         ->orWhere('transactions.expense_for', $user_id);
                 });
+            }
+
+            if (empty(request()->get('order'))) {
+                $expenses->orderBy('transactions.id', 'desc');
             }
 
             return Datatables::of($expenses)
@@ -253,7 +412,21 @@ class ExpenseController extends Controller
 
                     return $ref_no;
                 })
-                ->rawColumns(['final_total', 'action', 'payment_status', 'payment_due', 'ref_no', 'recur_details'])
+                ->editColumn('additional_notes', function ($row) {
+                    $parts = [];
+                    if (! empty($row->ge_particulars)) {
+                        $parts[] = '<strong>' . e($row->ge_particulars) . '</strong>';
+                    }
+                    if (! empty($row->ge_party_name)) {
+                        $parts[] = e($row->ge_party_name);
+                    }
+                    if (! empty($row->additional_notes)) {
+                        $parts[] = e($row->additional_notes);
+                    }
+
+                    return implode(' — ', $parts);
+                })
+                ->rawColumns(['final_total', 'action', 'payment_status', 'payment_due', 'ref_no', 'recur_details', 'additional_notes'])
                 ->make(true);
         }
 
@@ -320,13 +493,19 @@ class ExpenseController extends Controller
             $accounts = Account::forDropdown($business_id, true, false, true);
         }
 
+        $geData = $this->getGeneralExpenseFormData($business_id);
+        $general_expense_category_id = $geData['general_expense_category_id'];
+        $party_contacts = $geData['party_contacts'];
+        $particular_suggestions = $geData['particular_suggestions'];
+        $general_expense_detail = null;
+
         if (request()->ajax()) {
             return view('expense.add_expense_modal')
-                ->with(compact('expense_categories', 'business_locations', 'users', 'taxes', 'payment_line', 'payment_types', 'accounts', 'bl_attributes', 'contacts'));
+                ->with(compact('expense_categories', 'business_locations', 'users', 'taxes', 'payment_line', 'payment_types', 'accounts', 'bl_attributes', 'contacts', 'general_expense_category_id', 'party_contacts', 'particular_suggestions', 'general_expense_detail'));
         }
 
         return view('expense.create')
-            ->with(compact('expense_categories', 'business_locations', 'users', 'taxes', 'payment_line', 'payment_types', 'accounts', 'bl_attributes', 'contacts'));
+            ->with(compact('expense_categories', 'business_locations', 'users', 'taxes', 'payment_line', 'payment_types', 'accounts', 'bl_attributes', 'contacts', 'general_expense_category_id', 'party_contacts', 'particular_suggestions', 'general_expense_detail'));
     }
 
     /**
@@ -359,6 +538,10 @@ class ExpenseController extends Controller
             DB::beginTransaction();
 
             $expense = $this->transactionUtil->createExpense($request, $business_id, $user_id);
+
+            if ($this->isGeneralExpenseCategory((int) $business_id, $request->input('expense_category_id'), $request->input('expense_sub_category_id')) && is_array($request->input('ge'))) {
+                $this->saveGeneralExpenseDetails($expense, $request->input('ge'));
+            }
 
             if (request()->ajax()) {
                 $payments = ! empty($request->input('payment')) ? $request->input('payment') : [];
@@ -446,8 +629,14 @@ class ExpenseController extends Controller
                         ->toArray();
         }
 
+        $geData = $this->getGeneralExpenseFormData($business_id);
+        $general_expense_category_id = $geData['general_expense_category_id'];
+        $party_contacts = $geData['party_contacts'];
+        $particular_suggestions = $geData['particular_suggestions'];
+        $general_expense_detail = GeneralExpenseDetail::where('transaction_id', $expense->id)->first();
+
         return view('expense.edit')
-            ->with(compact('expense', 'expense_categories', 'business_locations', 'users', 'taxes', 'contacts', 'sub_categories'));
+            ->with(compact('expense', 'expense_categories', 'business_locations', 'users', 'taxes', 'contacts', 'sub_categories', 'general_expense_category_id', 'party_contacts', 'particular_suggestions', 'general_expense_detail'));
     }
 
     /**
@@ -477,6 +666,10 @@ class ExpenseController extends Controller
             }
 
             $expense = $this->transactionUtil->updateExpense($request, $id, $business_id);
+
+            if ($this->isGeneralExpenseCategory((int) $business_id, $request->input('expense_category_id'), $request->input('expense_sub_category_id')) && is_array($request->input('ge'))) {
+                $this->saveGeneralExpenseDetails($expense, $request->input('ge'));
+            }
 
             $this->transactionUtil->activityLog($expense, 'edited');
 

@@ -1481,7 +1481,7 @@ $(document).ready(function() {
         processing: true,
         serverSide: true,
          // fixedHeader:false,
-        aaSorting: [[1, 'desc']],
+        aaSorting: [],
         ajax: {
             url: '/expenses',
             data: function(d) {

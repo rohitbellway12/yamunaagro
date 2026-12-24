@@ -273,23 +273,10 @@
                         </div>
                     </div>
 
-                    @if (!empty($commission_agent))
-                        @php
-                            $is_commission_agent_required = !empty($pos_settings['is_commission_agent_required']);
-                        @endphp
-                        <div class="col-sm-3">
-                            <div class="form-group">
-                                {!! Form::label('commission_agent', __('lang_v1.commission_agent') . ':') !!}
-                                {!! Form::select('commission_agent', $commission_agent, null, [
-                                    'class' => 'form-control select2',
-                                    'id' => 'commission_agent',
-                                    'required' => $is_commission_agent_required,
-                                ]) !!}
-                            </div>
-                        </div>
-                    @endif
+                    <div class="clearfix"></div>
+
                     @if($is_admin)
-                    <div class="@if (!empty($commission_agent)) col-sm-3 @else col-sm-4 @endif">
+                    <div class="col-md-3 col-sm-6">
                         <div class="form-group">
                             {!! Form::label('transaction_date', __('sale.sale_date') . ':*') !!}
                             <div class="input-group">
@@ -301,6 +288,7 @@
                         </div>
                     </div>
                     @endif
+
                     @if (!empty($status))
                         <input type="hidden" name="status" id="status" value="{{ $status }}">
 
@@ -308,7 +296,7 @@
                             <input type="hidden" id="disable_qty_alert">
                         @endif
                     @else
-                        <div class="@if (!empty($commission_agent)) col-sm-3 @else col-sm-4 @endif">
+                        <div class="col-md-3 col-sm-6">
                             <div class="form-group">
                                 {!! Form::label('status', __('sale.status') . ':*') !!}
                                 {!! Form::select('status', $statuses, null, [
@@ -320,31 +308,36 @@
                         </div>
                     @endif
 
-
-                    <div class="col-sm-3">
+                    <div class="col-md-3 col-sm-6">
                         <div class="form-group">
                             {!! Form::label('delivery_term', __('Delivery Term') . ':*') !!}
                             <select class="form-control select2" name="delivery_term">
                                 <option value="for">FOR</option>
                                 <option value="ex_factory">EX-Factory</option>
                             </select>
-
                         </div>
                     </div>
 
-                    @if ($sale_type != 'sales_order')
-                        <!-- <div class="col-sm-3">
-                                                                                              <div class="form-group">
-                                                                                               {!! Form::label('invoice_scheme_id', __('invoice.invoice_scheme') . ':') !!}
-                                                                                               {!! Form::select('invoice_scheme_id', $invoice_schemes, $default_invoice_schemes->id, [
-                                                                                                   'class' => 'form-control select2',
-                                                                                                   'placeholder' => __('messages.please_select'),
-                                                                                               ]) !!}
-                                                                                              </div>
-                                                                                             </div> -->
+                    @if (!empty($commission_agent))
+                        @php
+                            $is_commission_agent_required = !empty($pos_settings['is_commission_agent_required']);
+                        @endphp
+                        <div class="col-md-3 col-sm-6">
+                            <div class="form-group">
+                                {!! Form::label('commission_agent', __('lang_v1.commission_agent') . ':') !!}
+                                {!! Form::select('commission_agent', $commission_agent, null, [
+                                    'class' => 'form-control select2',
+                                    'id' => 'commission_agent',
+                                    'required' => $is_commission_agent_required,
+                                ]) !!}
+                            </div>
+                        </div>
                     @endif
+
+                    <div class="clearfix"></div>
+
                     @can('edit_invoice_number')
-                        <div class="col-sm-3">
+                        <div class="col-md-3 col-sm-6">
                             <div class="form-group">
                                 {!! Form::label(
                                     'invoice_no',
@@ -354,39 +347,37 @@
                                     'class' => 'form-control',
                                     'placeholder' => $sale_type == 'sales_order' ? __('restaurant.order_no') : __('sale.invoice_no'),
                                 ]) !!}
-                                <p class="help-block">@lang('lang_v1.keep_blank_to_autogenerate')</p>
+                                <p class="help-block" style="margin-bottom:0;">@lang('lang_v1.keep_blank_to_autogenerate')</p>
                             </div>
                         </div>
                     @endcan
 
-					<div class="col-sm-3" id="eway_bill_no_container" style="display: none;">
-						<div class="form-group">
-							{!! Form::label('eway_bill_no', $sale_type == 'sales_order' ? __('restaurant.order_no') : __('e-Way Bill No.') . ':') !!}
-							{!! Form::text('eway_bill_no', null, ['class' => 'form-control', 'placeholder' => $sale_type == 'sales_order' ? __('restaurant.order_no') : __('e-Way Bill No.')]); !!}
-							<!-- <p class="help-block">@lang('lang_v1.keep_blank_to_autogenerate')</p> -->
-						</div>
-					</div>
-
-                    <div class="clearfix"></div>
-                    <div class="col-sm-3 tw-pl-0">
-                        <div class="form-group tw-mb-0">
-                            {!! Form::label('tax_type', __('Tax Type') . ':', ['class' => 'tw-mb-1']) !!}
-                            <div class="tw-border tw-border-gray-300 tw-rounded-lg tw-p-2 tw-bg-white">
-                                <div class="tw-flex tw-items-center tw-gap-3">
-                                    <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer">
+                    <div class="col-md-6 col-sm-12">
+                        <div class="form-group">
+                            {!! Form::label('tax_type', __('Tax Type') . ':') !!}
+                            <div class="tw-border tw-border-gray-300 tw-rounded-lg tw-px-3 tw-py-2 tw-bg-white" style="min-height: 34px;">
+                                <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-5">
+                                    <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-mb-0">
                                         {!! Form::radio('tax_type', '', true, ['class' => 'input-icheck']) !!}
                                         <span class="tw-text-gray-700">None</span>
                                     </label>
-                                    <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer">
+                                    <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-mb-0">
+                                        {!! Form::radio('tax_type', 'cgst', false, ['class' => 'input-icheck']) !!}
+                                        <span class="tw-text-gray-700">GST (CGST + SGST)</span>
+                                    </label>
+                                    <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-mb-0">
                                         {!! Form::radio('tax_type', 'igst', false, ['class' => 'input-icheck']) !!}
                                         <span class="tw-text-gray-700">IGST</span>
                                     </label>
-                                    <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer">
-                                        {!! Form::radio('tax_type', 'cgst', false, ['class' => 'input-icheck']) !!}
-                                        <span class="tw-text-gray-700">CGST</span>
-                                    </label>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-3 col-sm-6" id="eway_bill_no_container" style="display: none;">
+                        <div class="form-group">
+                            {!! Form::label('eway_bill_no', $sale_type == 'sales_order' ? __('restaurant.order_no') : __('e-Way Bill No.') . ':') !!}
+                            {!! Form::text('eway_bill_no', null, ['class' => 'form-control', 'placeholder' => $sale_type == 'sales_order' ? __('restaurant.order_no') : __('e-Way Bill No.')]); !!}
                         </div>
                     </div>
 
@@ -603,22 +594,22 @@
                                         @endif
 
                                         <th class="@if (!auth()->user()->can('edit_product_price_from_sale_screen')) hide @endif">
-                                            @lang('sale.unit_price')
+                                            Unit Price (Without GST)
                                         </th>
                                         <th class="text-center {{ $hide_tax }}">
-                                            Applicable Tax
+                                            Applicable HSN / GST
                                         </th>
                                         <th class="text-center {{ $hide_tax }}">
-                                            Amount Before Tax
+                                            Unit Price (With GST)
                                         </th>
                                         <th class="text-center {{ $hide_tax }}">
-                                            Tax Amount
+                                            GST / Unit
                                         </th>
                                         @if (!empty($common_settings['enable_product_warranty']))
                                             <th>@lang('lang_v1.warranty')</th>
                                         @endif
                                         <th class="text-center">
-                                            @lang('sale.subtotal')
+                                            Subtotal (With GST)
                                         </th>
                                         <th class="text-center"><i class="fas fa-times" aria-hidden="true"></i></th>
                                     </tr>

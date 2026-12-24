@@ -331,18 +331,13 @@ $(document).ready(function() {
         updateShippingCharges();
     });
 
-    //If change in unit price update price including tax and line total
-    $('table#pos_table tbody').on('change', 'input.pos_unit_price', function() {
-        var unit_price = __read_number($(this));
+    //If change in unit price (Without GST) update readonly With GST, GST/Unit, and line total
+    $('table#pos_table tbody').on('input change', 'input.pos_unit_price', function() {
         var tr = $(this).parents('tr');
-
-        //calculate discounted unit price
         var discounted_unit_price = calculate_discounted_unit_price(tr);
 
-        var tax_rate = tr
-            .find('select.tax_id')
-            .find(':selected')
-            .data('rate');
+        var rawRate = tr.find('select.tax_id').find(':selected').data('rate');
+        var tax_rate = typeof rawRate !== 'undefined' && rawRate !== '' ? parseFloat(rawRate) : 0;
         var quantity = __read_number(tr.find('input.pos_quantity'));
 
         var unit_price_inc_tax = __add_percent(discounted_unit_price, tax_rate);
@@ -356,20 +351,22 @@ $(document).ready(function() {
         round_row_to_iraqi_dinnar(tr);
     });
 
-    //If change in tax rate then update unit price according to it.
+    //If change in tax rate, recalculate With GST from Without GST unit price.
     $('table#pos_table tbody').on('change', 'select.tax_id', function() {
         var tr = $(this).parents('tr');
+        var discounted_unit_price = calculate_discounted_unit_price(tr);
+        var rawRate = tr.find('select.tax_id').find(':selected').data('rate');
+        var tax_rate = typeof rawRate !== 'undefined' && rawRate !== '' ? parseFloat(rawRate) : 0;
+        var quantity = __read_number(tr.find('input.pos_quantity'));
 
-        var tax_rate = tr
-            .find('select.tax_id')
-            .find(':selected')
-            .data('rate');
-        var unit_price_inc_tax = __read_number(tr.find('input.pos_unit_price_inc_tax'));
+        var unit_price_inc_tax = __add_percent(discounted_unit_price, tax_rate);
+        var line_total = quantity * unit_price_inc_tax;
 
-        var discounted_unit_price = __get_principle(unit_price_inc_tax, tax_rate);
-        var unit_price = get_unit_price_from_discounted_unit_price(tr, discounted_unit_price);
-        __write_number(tr.find('input.pos_unit_price'), unit_price);
-        pos_each_row(tr, true);
+        __write_number(tr.find('input.pos_unit_price_inc_tax'), unit_price_inc_tax);
+        __write_number(tr.find('input.pos_line_total'), line_total, false);
+        tr.find('span.pos_line_total_text').text(__currency_trans_from_en(line_total, true));
+        pos_each_row(tr);
+        pos_total_row();
     });
 
     //If change in unit price including tax, update unit price
